@@ -426,12 +426,29 @@ export class WhatsAppService implements WhatsAppJobSender {
     return updated;
   }
 
-  async sendJob(jid: string, job: Pick<MatchedJob, 'whatsappText'>): Promise<void> {
+  async sendJob(
+    jid: string,
+    job: Pick<MatchedJob, 'whatsappText'>,
+  ): Promise<{ messageId?: string; remoteJid?: string; fromMe?: boolean }> {
     if (!this.sock || this.status !== 'connected') {
       throw new Error('WhatsApp não está conectado.');
     }
     const sent = await this.sock.sendMessage(jid, { text: job.whatsappText });
     this.rememberBoundedId(this.sentBotMessageIds, sent?.key?.id);
+    return {
+      messageId: sent?.key?.id ?? undefined,
+      remoteJid: sent?.key?.remoteJid ?? jid,
+      fromMe: sent?.key?.fromMe ?? true,
+    };
+  }
+
+  async deleteMessage(jid: string, messageId: string, fromMe = true): Promise<void> {
+    if (!this.sock || this.status !== 'connected') {
+      throw new Error('WhatsApp não está conectado.');
+    }
+    await this.sock.sendMessage(jid, {
+      delete: { remoteJid: jid, id: messageId, fromMe },
+    });
   }
 
   async sendTestMessage(jid: string): Promise<void> {
@@ -872,6 +889,39 @@ export class WhatsAppService implements WhatsAppJobSender {
           : 'daily';
       const report = this.digest.buildDigestReport(period);
       await this.sendCommandReply(remoteJid, report.whatsappText);
+      return;
+    }
+
+    if (cmd === 'apagar' || cmd === 'remover' || cmd === 'deletar') {
+      if (!this.dispatcher) {
+        await this.sendCommandReply(remoteJid, '❌ Dispatcher ainda não inicializado.');
+        return;
+      }
+      const query = rawText.replace(/^[!/](?:apagar|remover|deletar)\s*/i, '').trim();
+      const result = await this.dispatcher.removeSentJob(query || 'ultima', {
+        deleteMessages: true,
+        removeSeen: false,
+      });
+      if (!result) {
+        await this.sendCommandReply(
+          remoteJid,
+          query
+            ? `⚠️ Não encontrei nenhuma vaga no histórico para "${query}".`
+            : '⚠️ O histórico de vagas enviadas está vazio.',
+        );
+        return;
+      }
+      this.onStateChange?.();
+      const okDel = result.messageDeletions.filter((d) => d.ok).length;
+      const totDel = result.messageDeletions.length;
+      const delNote =
+        totDel > 0
+          ? `🗑️ Mensagens apagadas nos grupos: *${okDel}/${totDel}*`
+          : `ℹ️ Sem ID de mensagem salvo para apagar no grupo (vaga antiga), mas foi removida do histórico e dos resumos.`;
+      await this.sendCommandReply(
+        remoteJid,
+        `✅ *Vaga removida!*\n\n🎓 ${result.removed.title}\n🏢 ${result.removed.company || result.removed.sourceLabel}\n${delNote}`,
+      );
       return;
     }
 

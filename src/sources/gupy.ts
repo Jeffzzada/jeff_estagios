@@ -97,6 +97,7 @@ export function resolveGupyCompanyName(
 
 export interface GupyDetailPageData {
   externalId?: string;
+  status?: string;
   title?: string;
   company?: string;
   city?: string;
@@ -291,6 +292,7 @@ export function parseGupyDetailHtml(html: string, pageUrl: string): GupyDetailPa
           canonicalUrl?: string;
           job?: {
             id?: number | string;
+            status?: string;
             name?: string;
             description?: string;
             responsibilities?: string;
@@ -349,6 +351,7 @@ export function parseGupyDetailHtml(html: string, pageUrl: string): GupyDetailPa
 
     return {
       externalId: job.id !== undefined ? String(job.id) : undefined,
+      status: typeof job.status === 'string' ? job.status.trim().toLowerCase() : undefined,
       title: job.name?.trim() || undefined,
       company: resolveGupyCompanyName(job.careerPage?.name || job.company?.name, url) || undefined,
       city: city || undefined,
@@ -368,7 +371,32 @@ export function parseGupyDetailHtml(html: string, pageUrl: string): GupyDetailPa
   }
 }
 
+export const MAX_GUPY_JOB_AGE_DAYS = 90;
+
+export function isGupyJobActive(
+  raw: Pick<GupyRawJob, 'publishedDate' | 'applicationDeadline'>,
+  nowMs = Date.now(),
+): boolean {
+  if (raw.applicationDeadline) {
+    const deadlineMs = Date.parse(raw.applicationDeadline);
+    if (Number.isFinite(deadlineMs) && deadlineMs < nowMs - 24 * 60 * 60 * 1000) {
+      return false;
+    }
+  }
+  if (raw.publishedDate) {
+    const pubMs = Date.parse(raw.publishedDate);
+    if (
+      Number.isFinite(pubMs) &&
+      nowMs - pubMs > MAX_GUPY_JOB_AGE_DAYS * 24 * 60 * 60 * 1000
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
 function toScrapedJob(raw: GupyRawJob): ScrapedJob | null {
+  if (!isGupyJobActive(raw)) return null;
   const title = (raw.name ?? '').trim();
   const url = (raw.jobUrl ?? '').trim();
   if (!title || !url) return null;

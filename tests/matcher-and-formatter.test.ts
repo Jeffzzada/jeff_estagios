@@ -462,3 +462,30 @@ test('watermark link is appended to WhatsApp and Telegram messages without dupli
   assert.equal(waCount, 1);
   assert.equal(tgCount, 1);
 });
+
+test('Conhecimento em Informática in an Administração/Marketing job must NOT match TI/Engineering courses', () => {
+  const cfg = buildDefaultConfig({});
+  const vendasDigitais = baseJob({
+    externalId: '2280218',
+    title: 'Estágio Vendas Digitais',
+    company: 'Grupo Ramiro Campelo',
+    description:
+      'O Estagiário de Vendas Digitais participa da gestão de projetos de comércio online.\n' +
+      'Responsabilidades e atribuições\nATIVIDADES: Realizar cadastro de produtos novos; Produzir relatórios.\n' +
+      'Requisitos e qualificações\nREQUISITOS: Ensino superior cursando em Administração, Publicidade, Comunicação ou Marketing; Conhecimento em Informática e habilidade com pacote office; Proatividade.',
+  });
+  const tiOnlySearch = {
+    ...cfg.search,
+    enabledCourseIds: [
+      'ads',
+      'eng_computacao',
+      'eng_controle_automacao',
+      'eng_mecanica',
+      'ciencia_computacao',
+      'eng_eletrica',
+      'eng_software',
+    ],
+    customCourses: [],
+  };
+  assert.equal(matchJob(vendasDigitais, tiOnlySearch, cfg.dispatch), null);
+});

@@ -4,13 +4,34 @@ import type { DeliveryRecord, JobHistoryItem, MatchedJob } from '../config/types
 import { sleep } from '../sources/http.js';
 import { emitRuntimeLog } from './runtime-monitor.js';
 
+export interface SentMessageRef {
+  messageId?: string;
+  remoteJid?: string;
+  fromMe?: boolean;
+}
+
 export interface TelegramJobSender {
-  sendJob(chatId: string, job: Pick<MatchedJob, 'whatsappText' | 'telegramHtml'>): Promise<void>;
+  sendJob(
+    chatId: string,
+    job: Pick<MatchedJob, 'whatsappText' | 'telegramHtml'>,
+  ): Promise<SentMessageRef | void>;
+  deleteMessage?(chatId: string, messageId: string): Promise<void>;
 }
 
 export interface WhatsAppJobSender {
-  sendJob(jid: string, job: Pick<MatchedJob, 'whatsappText'>): Promise<void>;
+  sendJob(jid: string, job: Pick<MatchedJob, 'whatsappText'>): Promise<SentMessageRef | void>;
+  deleteMessage?(jid: string, messageId: string, fromMe?: boolean): Promise<void>;
   isConnected(): boolean;
+}
+
+export interface RemovedSentJobResult {
+  removed: JobHistoryItem;
+  messageDeletions: Array<{
+    channel: 'telegram' | 'whatsapp';
+    targetName: string;
+    ok: boolean;
+    error?: string;
+  }>;
 }
 
 export class DuplicateJobError extends Error {
@@ -155,12 +176,14 @@ export class JobDispatcher {
           break;
         }
         try {
-          await this.telegram.sendJob(target.chatId, job);
+          const sentRef = await this.telegram.sendJob(target.chatId, job);
           deliveries.push({
             channel: 'telegram',
             targetId: target.chatId,
             targetName: target.name,
             ok: true,
+            messageId: sentRef?.messageId,
+            remoteJid: sentRef?.remoteJid ?? target.chatId,
           });
         } catch (error) {
           const errMsg = (error as Error).message;
@@ -200,12 +223,15 @@ export class JobDispatcher {
           if (!this.whatsapp.isConnected()) {
             throw new Error('WhatsApp não está conectado.');
           }
-          await this.whatsapp.sendJob(target.jid, job);
+          const sentRef = await this.whatsapp.sendJob(target.jid, job);
           deliveries.push({
             channel: 'whatsapp',
             targetId: target.jid,
             targetName: target.name,
             ok: true,
+            messageId: sentRef?.messageId,
+            remoteJid: sentRef?.remoteJid ?? target.jid,
+            fromMe: sentRef?.fromMe ?? true,
           });
         } catch (error) {
           const errMsg = (error as Error).message;
@@ -268,5 +294,84 @@ export class JobDispatcher {
     }
 
     return historyItem;
+  }
+
+  async removeSentJob(
+    historyIdOrQuery: string,
+    options?: { deleteMessages?: boolean; removeSeen?: boolean },
+  ): Promise<RemovedSentJobResult | null> {
+    const query = historyIdOrQuery.trim();
+    const history = this.store.getHistory(1000);
+    if (history.length === 0) return null;
+
+    let targetItem: JobHistoryItem | undefined;
+    if (!query || /^(?:ultima|última|last|1)$/i.test(query)) {
+      targetItem = history[0];
+    } else {
+      targetItem = history.find((h) => h.id === query || h.jobKey === query);
+      if (!targetItem) {
+        const lower = query.toLowerCase();
+        targetItem = history.find(
+          (h) =>
+            h.title.toLowerCase().includes(lower) ||
+            h.company.toLowerCase().includes(lower) ||
+            h.id.toLowerCase().startsWith(lower),
+        );
+      }
+    }
+
+    if (!targetItem) return null;
+
+    const messageDeletions: RemovedSentJobResult['messageDeletions'] = [];
+    if (options?.deleteMessages !== false) {
+      for (const del of targetItem.deliveries ?? []) {
+        if (!del.ok || !del.messageId) continue;
+        if (del.channel === 'whatsapp' && this.whatsapp.deleteMessage) {
+          try {
+            if (!this.whatsapp.isConnected()) {
+              throw new Error('WhatsApp desconectado.');
+            }
+            await this.whatsapp.deleteMessage(
+              del.remoteJid || del.targetId,
+              del.messageId,
+              del.fromMe ?? true,
+            );
+            messageDeletions.push({ channel: 'whatsapp', targetName: del.targetName, ok: true });
+          } catch (error) {
+            messageDeletions.push({
+              channel: 'whatsapp',
+              targetName: del.targetName,
+              ok: false,
+              error: (error as Error).message,
+            });
+          }
+        } else if (del.channel === 'telegram' && this.telegram.deleteMessage) {
+          try {
+            await this.telegram.deleteMessage(del.remoteJid || del.targetId, del.messageId);
+            messageDeletions.push({ channel: 'telegram', targetName: del.targetName, ok: true });
+          } catch (error) {
+            messageDeletions.push({
+              channel: 'telegram',
+              targetName: del.targetName,
+              ok: false,
+              error: (error as Error).message,
+            });
+          }
+        }
+      }
+    }
+
+    const removed = await this.store.removeHistoryItem(targetItem.id, {
+      removeSeen: options?.removeSeen,
+    });
+    if (!removed) return null;
+
+    const delOk = messageDeletions.filter((d) => d.ok).length;
+    emitRuntimeLog(
+      'info',
+      `🗑️ [Vaga Removida] "${removed.title.slice(0, 50)}" removida do histórico (${delOk}/${messageDeletions.length} mensagens apagadas nos grupos).`,
+    );
+
+    return { removed, messageDeletions };
   }
 }

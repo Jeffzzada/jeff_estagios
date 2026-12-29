@@ -1156,3 +1156,114 @@ test('cursos del supports multiple comma-separated courses and remote panel tunn
     await fs.rm(tmpDir, { recursive: true, force: true });
   }
 });
+
+test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages from groups and remove history item while keeping dedup', async () => {
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'bot-estagios-del-'));
+  try {
+    const store = new ConfigStore(path.join(tmpDir, 'db.json'));
+    await store.init();
+    await store.updateConfig({
+      telegram: {
+        botToken: '',
+        adminIds: [],
+        targets: [{ id: 'tg1', chatId: '-100111', name: 'TG Vagas', type: 'channel', enabled: true }],
+      },
+      whatsapp: {
+        adminPhones: [],
+        targets: [{ id: 'wa1', jid: '120363999@g.us', name: 'WA Vagas', enabled: true }],
+      },
+    });
+
+    const deletedWa: Array<{ jid: string; id: string; fromMe?: boolean }> = [];
+    const deletedTg: Array<{ chatId: string; id: string }> = [];
+
+    const dispatcher = new JobDispatcher(
+      store,
+      {
+        sendJob: async () => ({ messageId: '77', remoteJid: '-100111' }),
+        deleteMessage: async (chatId, id) => {
+          deletedTg.push({ chatId, id });
+        },
+      },
+      {
+        isConnected: () => true,
+        sendJob: async () => ({ messageId: 'WA-MSG-1', remoteJid: '120363999@g.us', fromMe: true }),
+        deleteMessage: async (jid, id, fromMe) => {
+          deletedWa.push({ jid, id, fromMe });
+        },
+      },
+    );
+
+    const dispatched = await dispatcher.dispatch({
+      job: {
+        source: 'gupy',
+        sourceLabel: 'Gupy',
+        externalId: '2280218',
+        title: 'Estágio Vendas Digitais',
+        company: 'Grupo Ramiro Campelo',
+        city: 'Salvador',
+        state: 'BA',
+        locationLabel: 'Salvador - BA',
+        modality: 'presencial',
+        url: 'https://gruporamirocampelo.gupy.io/job/2280218',
+        jobKey: 'gupy:2280218',
+        matchedCourses: ['Administração'],
+        matchReason: 'Teste',
+        whatsappText: 'Vaga teste',
+        telegramHtml: 'Vaga teste',
+      },
+    });
+
+    assert.equal(store.getHistory(10).length, 1);
+    assert.equal(dispatched.deliveries[0].messageId, '77');
+    assert.equal(dispatched.deliveries[1].messageId, 'WA-MSG-1');
+
+    const dashboard = new WebDashboardServer({
+      store,
+      telegram: { getStatus: () => ({ running: false }) } as unknown as TelegramService,
+      telegramUserbot: { getStatus: () => ({ state: 'disconnected' as const }) } as unknown as TelegramUserbotService,
+      whatsapp: { getState: () => ({ status: 'connected' as const }) } as unknown as WhatsAppService,
+      dispatcher,
+      monitor: new MonitorService(store, dispatcher),
+      scanner: {
+        getStatus: () => ({ running: false, nextRunAt: undefined }),
+        reschedule: () => {},
+        runScan: async () => ({
+          summary: {
+            startedAt: '',
+            finishedAt: '',
+            dryRun: true,
+            baselineOnly: false,
+            totalFetched: 0,
+            totalMatched: 0,
+            totalNew: 0,
+            totalDispatched: 0,
+            sources: [],
+          },
+          matchedJobs: [],
+          dispatchedCount: 0,
+        }),
+      } as unknown as JobScannerService,
+      runtimeMonitor: new RuntimeMonitorService(),
+      host: '127.0.0.1',
+      port: 0,
+    });
+    const app = (dashboard as unknown as { app: express.Express }).app;
+
+    const delRes = await invokeExpress(
+      app,
+      'DELETE',
+      `/api/history/${encodeURIComponent(dispatched.id)}?deleteMessages=true`,
+    );
+    assert.equal(delRes.status, 200);
+    assert.equal(deletedWa.length, 1);
+    assert.deepEqual(deletedWa[0], { jid: '120363999@g.us', id: 'WA-MSG-1', fromMe: true });
+    assert.equal(deletedTg.length, 1);
+    assert.deepEqual(deletedTg[0], { chatId: '-100111', id: '77' });
+    assert.equal(store.getHistory(10).length, 0);
+    // Dedup stays intact by default so closed/bad jobs aren't immediately re-sent
+    assert.equal(store.isJobSeen('gupy:2280218'), true);
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  }
+});

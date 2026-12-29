@@ -232,7 +232,7 @@ export function extractExplicitCourseSpans(rawRequiredText: string): string[] {
     /(?:dos?\s+)?cursos?\s+de\s+([^.;\n]{3,220})/gi,
     /(?:cursando(?:\s+ensino\s+superior)?|estudantes?\s+de|alunos?\s+de)\s+([^.;\n]{3,200})/gi,
     /(?:pre-?requisitos?|requisitos(?:\s+e\s+qualificacoes)?)\s*:\s*([^.\n;]+)/gi,
-    /(?:^|\n)\s*requisitos\s+e\s+qualificacoes\s*\n\s*([^\n]{3,240})/gi,
+    /(?:^|\n)\s*requisitos\s+e\s+qualificacoes\s*\n\s*([^.;\n]{3,240})/gi,
   ];
 
   for (const re of patterns) {
@@ -250,7 +250,7 @@ const PRESET_LEVEL_BY_ID = new Map(COURSE_PRESETS.map((p) => [p.id, p.level]));
 
 const GENERIC_ENGINEERING_SPAN_PATTERN = /\b(?:engenharias|todas\s+as\s+engenharias|area\s+de\s+engenharia)\b/;
 const GENERIC_TI_SPAN_PATTERN =
-  /\b(?:tecnologia\s+da\s+informacao|areas?\s+de\s+ti|cursos?\s+de\s+ti|computacao|informatica)\b/;
+  /\b(?:tecnologia\s+da\s+informacao|areas?\s+de\s+ti|cursos?\s+de\s+ti|ciencia\s+da\s+computacao|ciencias\s+da\s+computacao|engenharia\s+da\s+computacao|sistemas?\s+de\s+informacao)\b|(?:graduacao|curso|cursos|ensino\s+superior|nivel\s+superior|cursando|tecnico)\s+(?:em|de)\s+(?:computacao|informatica)\b/;
 
 const TECHNICAL_ONLY_TITLE_PATTERN =
   /\b(?:estagio\s+tecnico|estagiari[oa]\s+tecnico|tecnico\s+em\s+estagio|estagio\s+de\s+nivel\s+tecnico|nivel\s+tecnico|cursando\s+nivel\s+medio|nivel\s+medio|ensino\s+medio)\b/i;

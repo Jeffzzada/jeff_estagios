@@ -530,6 +530,30 @@ export class WebDashboardServer {
       res.json({ ok: true, seenJobsCount: 0 });
     });
 
+    this.app.delete('/api/history/:id', async (req: Request, res: Response) => {
+      try {
+        const id = String(req.params.id ?? '').trim();
+        if (!id) {
+          res.status(400).json({ ok: false, error: 'ID inválido.' });
+          return;
+        }
+        const deleteMessages = String(req.query.deleteMessages ?? 'true').toLowerCase() !== 'false';
+        const removeSeen = String(req.query.removeSeen ?? 'false').toLowerCase() === 'true';
+        const result = await this.deps.dispatcher.removeSentJob(id, {
+          deleteMessages,
+          removeSeen,
+        });
+        if (!result) {
+          res.status(404).json({ ok: false, error: 'Vaga não encontrada no histórico.' });
+          return;
+        }
+        this.notifyStateChanged();
+        res.json({ ok: true, ...result });
+      } catch (error) {
+        res.status(400).json({ ok: false, error: (error as Error).message });
+      }
+    });
+
     this.app.post('/api/history/import-manual', async (req: Request, res: Response) => {
       try {
         const body = (req.body ?? {}) as {

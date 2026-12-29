@@ -10,6 +10,7 @@ import {
 } from '../src/sources/empregare.js';
 import {
   extractGupySummary,
+  isGupyJobActive,
   normalizeGupyText,
   parseGupyDetailHtml,
   parseGupyNextData,
@@ -524,4 +525,62 @@ test('normalizeGupyText, extractGupySummary, and parseGupyDetailHtml strip compa
   const tecnoSpeedSummary = extractGupySummary(tecnoSpeedRaw);
   assert.ok(tecnoSpeedSummary);
   assert.equal(tecnoSpeedSummary.startsWith('Mergulhar na área:'), true);
+
+  // 7. Closed/old 2022 Gupy listing and past deadlines must be rejected
+  assert.equal(
+    isGupyJobActive({ publishedDate: '2022-06-20T20:39:36.000Z', applicationDeadline: undefined }, Date.parse('2026-12-29T00:00:00Z')),
+    false,
+  );
+  assert.equal(
+    isGupyJobActive({ publishedDate: '2026-12-20T00:00:00Z', applicationDeadline: '2026-12-25' }, Date.parse('2026-12-29T00:00:00Z')),
+    false,
+  );
+  assert.equal(
+    isGupyJobActive({ publishedDate: '2026-12-20T00:00:00Z', applicationDeadline: '2027-01-15' }, Date.parse('2026-12-29T00:00:00Z')),
+    true,
+  );
+});
+
+test('extractJobsFromEmailText decodes Outlook-forwarded base64 MIME LinkedIn alerts and deduplicates clean URLs', () => {
+  const plain =
+    'De: LinkedIn <jobs-noreply@linkedin.com>\n' +
+    'Assunto: Jefferson, candidate-se à vaga de Estágio em IA (Automações e Agentes) na Líber e mais\n\n' +
+    'Confira a vaga em Salvador - BA https://www.linkedin.com/comm/jobs/view/4504937983?trk=logo';
+  const html =
+    '<p>De: LinkedIn &lt;jobs-noreply@linkedin.com&gt;</p>' +
+    '<a href="https://www.linkedin.com/comm/jobs/view/4504937983?trackingId=&amp;lipi=abc&amp;trk=card">Ver vaga</a>' +
+    '<a href="https://www.linkedin.com/comm/jobs/view/4504937983?trackingId=&amp;lipi=xyz&amp;trk=btn">Candidatar</a>';
+  const boundary = '_000_testboundary_';
+  const rawMime = [
+    'From: Jefferson Menezes <jeffersonmenezes09@outlook.com>',
+    'Subject: ENC: Jefferson, candidate-se à vaga de Estágio em IA (Automações e Agentes) na Líber e mais',
+    'MIME-Version: 1.0',
+    `Content-Type: multipart/alternative; boundary="${boundary}"`,
+    '',
+    `--${boundary}`,
+    'Content-Type: text/plain; charset="utf-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(plain, 'utf-8').toString('base64'),
+    `--${boundary}`,
+    'Content-Type: text/html; charset="utf-8"',
+    'Content-Transfer-Encoding: base64',
+    '',
+    Buffer.from(html, 'utf-8').toString('base64'),
+    `--${boundary}--`,
+  ].join('\r\n');
+
+  const jobs = extractJobsFromEmailText({
+    uid: 73,
+    subject: 'ENC: Jefferson, candidate-se à vaga de Estágio em IA (Automações e Agentes) na Líber e mais',
+    from: 'Jefferson Menezes <jeffersonmenezes09@outlook.com>',
+    rawBody: rawMime,
+  });
+
+  assert.equal(jobs.length, 1);
+  assert.equal(jobs[0].sourceLabel, 'LinkedIn (E-mail)');
+  assert.equal(jobs[0].externalId, 'linkedin:4504937983');
+  assert.equal(jobs[0].title, 'Estágio em IA (Automações e Agentes)');
+  assert.equal(jobs[0].company, 'Líber');
+  assert.equal(jobs[0].url, 'https://www.linkedin.com/jobs/view/4504937983');
 });

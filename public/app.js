@@ -739,10 +739,39 @@ function renderHistoryTab(state) {
               ${/^https?:\/\//i.test(h.url || '') ? `<a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">${esc(h.url)}</a>` : `<span>🔗 ${esc(h.url || '')}</span>`}
             </div>
           </div>
+          <div class="list-item-actions">
+            <button class="btn btn-danger btn-sm btn-remove-history" data-id="${esc(h.id)}" data-title="${esc(h.title)}" type="button">🗑️ Remover</button>
+          </div>
         </div>
       `;
     })
     .join('');
+
+  list.querySelectorAll('.btn-remove-history').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const title = btn.dataset.title || 'esta vaga';
+      if (!confirm(`Remover "${title}" do histórico e tentar apagar dos grupos (WhatsApp/Telegram)?`)) {
+        return;
+      }
+      btn.disabled = true;
+      try {
+        const res = await api(`/api/history/${encodeURIComponent(id)}?deleteMessages=true`, {
+          method: 'DELETE',
+        });
+        const okDel = (res.messageDeletions || []).filter((d) => d.ok).length;
+        const totDel = (res.messageDeletions || []).length;
+        showToast(
+          totDel > 0
+            ? `Vaga removida! Mensagens apagadas: ${okDel}/${totDel}.`
+            : 'Vaga removida do histórico e dos resumos!',
+        );
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message);
+      }
+    });
+  });
 }
 
 function hydrateFormsOnce(state) {

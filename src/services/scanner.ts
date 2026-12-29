@@ -10,7 +10,8 @@ import type {
 import { scanCiee } from '../sources/ciee.js';
 import { scanEmailAlerts } from '../sources/email-alerts.js';
 import { scanEmpregare } from '../sources/empregare.js';
-import { scanGupy } from '../sources/gupy.js';
+import { parseGupyDetailHtml, scanGupy } from '../sources/gupy.js';
+import { fetchText } from '../sources/http.js';
 import { scanIel } from '../sources/iel.js';
 import { scanLinkedIn } from '../sources/linkedin.js';
 import { scanNube } from '../sources/nube.js';
@@ -385,6 +386,24 @@ export class JobScannerService {
               break;
             }
             const job = toDispatch[i];
+            if (job.source === 'gupy' && /^https?:\/\//i.test(job.url)) {
+              try {
+                const detailRes = await fetchText(job.url, { timeoutMs: 8_000 });
+                if (detailRes.ok && detailRes.text) {
+                  const detail = parseGupyDetailHtml(detailRes.text, detailRes.finalUrl || job.url);
+                  if (detail.status && !/^(?:published|open|active)$/i.test(detail.status)) {
+                    await this.store.markJobsSeen([job.jobKey]);
+                    emitRuntimeLog(
+                      'info',
+                      `⏭️ [Gupy] Vaga encerrada ignorada: "${job.title.slice(0, 60)}" (status: ${detail.status}).`,
+                    );
+                    continue;
+                  }
+                }
+              } catch {
+                // Fail-open on transient detail fetch errors so legitimate new jobs are not dropped
+              }
+            }
             try {
               const historyItem = await this.dispatcher.dispatch({ job });
               if (historyItem.deliveries.some((d) => d.ok)) {

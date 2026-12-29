@@ -130,6 +130,7 @@ export class TelegramService implements TelegramJobSender {
           { command: 'mandar', description: 'Envia só no WhatsApp os cursos pedidos' },
           { command: 'enviar', description: 'Envia vagas filtradas de curso/plataforma' },
           { command: 'resumo', description: 'Resumo diário ou semanal de vagas' },
+          { command: 'apagar', description: 'Remove última vaga enviada dos grupos/histórico' },
           { command: 'editarcursos', description: 'Botões para ligar/desligar cursos' },
           { command: 'editarcidades', description: 'Botões para RMS e Remoto' },
           { command: 'cursos', description: 'Lista cursos e cidades ativos' },
@@ -228,34 +229,46 @@ export class TelegramService implements TelegramJobSender {
   async sendJob(
     chatId: string,
     job: Pick<MatchedJob, 'whatsappText' | 'telegramHtml'>,
-  ): Promise<void> {
+  ): Promise<{ messageId?: string; remoteJid?: string }> {
     if (!this.bot) {
       throw new Error('Bot do Telegram não está conectado.');
     }
 
     try {
-      await this.bot.api.sendMessage(chatId, job.telegramHtml, {
+      const sent = await this.bot.api.sendMessage(chatId, job.telegramHtml, {
         parse_mode: 'HTML',
         link_preview_options: { is_disabled: true },
       });
+      return { messageId: String(sent.message_id), remoteJid: chatId };
     } catch (err) {
       const msg = (err as Error).message || '';
       if (/can't parse entities/i.test(msg)) {
-        await this.bot.api.sendMessage(chatId, job.whatsappText, {
+        const sent = await this.bot.api.sendMessage(chatId, job.whatsappText, {
           link_preview_options: { is_disabled: true },
         });
-        return;
+        return { messageId: String(sent.message_id), remoteJid: chatId };
       }
       if (/ETIMEDOUT|ECONNRESET|ENETUNREACH|EAI_AGAIN|fetch failed|network/i.test(msg)) {
         await new Promise((r) => setTimeout(r, 1500));
-        await this.bot.api.sendMessage(chatId, job.telegramHtml, {
+        const sent = await this.bot.api.sendMessage(chatId, job.telegramHtml, {
           parse_mode: 'HTML',
           link_preview_options: { is_disabled: true },
         });
-        return;
+        return { messageId: String(sent.message_id), remoteJid: chatId };
       }
       throw err;
     }
+  }
+
+  async deleteMessage(chatId: string, messageId: string): Promise<void> {
+    if (!this.bot) {
+      throw new Error('Bot do Telegram não está conectado.');
+    }
+    const id = Number(messageId);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw new Error('ID de mensagem inválido.');
+    }
+    await this.bot.api.deleteMessage(chatId, id);
   }
 
   async sendTestMessage(chatId: string): Promise<void> {
@@ -521,6 +534,41 @@ export class TelegramService implements TelegramJobSender {
       if (!(await this.ensureAdmin(ctx))) return;
       const arg = (ctx.message?.text ?? '').replace(/^\/enviar(?:@\S+)?\s*/i, '').trim();
       await this.handleTelegramBatchCommand(ctx, 'enviar', arg, false);
+    });
+
+    bot.command(['apagar', 'remover', 'deletar'], async (ctx) => {
+      if (!(await this.ensureAdmin(ctx))) return;
+      if (!this.dispatcher) {
+        await ctx.reply('❌ Dispatcher indisponível.');
+        return;
+      }
+      const query = (ctx.message?.text ?? '')
+        .replace(/^\/(?:apagar|remover|deletar)(?:@\S+)?\s*/i, '')
+        .trim();
+      const result = await this.dispatcher.removeSentJob(query || 'ultima', {
+        deleteMessages: true,
+        removeSeen: false,
+      });
+      if (!result) {
+        await ctx.reply(
+          query
+            ? `⚠️ Nenhuma vaga encontrada no histórico para "${escapeTelegramHtml(query)}".`
+            : '⚠️ Histórico de vagas enviadas está vazio.',
+          { parse_mode: 'HTML' },
+        );
+        return;
+      }
+      this.onStateChange?.();
+      const okDel = result.messageDeletions.filter((d) => d.ok).length;
+      const totDel = result.messageDeletions.length;
+      const delNote =
+        totDel > 0
+          ? `🗑️ Mensagens apagadas nos grupos: <b>${okDel}/${totDel}</b>`
+          : 'ℹ️ Sem ID de mensagem salvo para apagar no grupo (vaga antiga), mas removida do histórico e dos resumos.';
+      await ctx.reply(
+        `✅ <b>Vaga removida!</b>\n\n🎓 ${escapeTelegramHtml(result.removed.title)}\n${delNote}`,
+        { parse_mode: 'HTML' },
+      );
     });
 
     bot.command('resumo', async (ctx) => {

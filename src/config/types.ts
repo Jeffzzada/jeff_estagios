@@ -220,6 +220,9 @@ export interface DeliveryRecord {
   targetName: string;
   ok: boolean;
   error?: string;
+  messageId?: string;
+  remoteJid?: string;
+  fromMe?: boolean;
 }
 
 export interface ScrapedJob {

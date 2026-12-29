@@ -513,6 +513,20 @@ export class ConfigStore {
     await this.persist();
   }
 
+  async removeHistoryItem(
+    id: string,
+    options?: { removeSeen?: boolean },
+  ): Promise<JobHistoryItem | null> {
+    const idx = this.data.history.findIndex((item) => item.id === id);
+    if (idx < 0) return null;
+    const [removed] = this.data.history.splice(idx, 1);
+    if (options?.removeSeen && removed.jobKey) {
+      delete this.data.seenJobs[removed.jobKey];
+    }
+    await this.persist();
+    return structuredClone(removed);
+  }
+
   private persist(): Promise<void> {
     const snapshot = JSON.stringify(this.data, null, 2);
     const tempPath = `${this.filePath}.tmp`;
