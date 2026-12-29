@@ -1,3 +1,4 @@
+import { load } from 'cheerio';
 import { ImapFlow } from 'imapflow';
 import type { EmailAlertsSettings, ScrapedJob, SearchSettings } from '../config/types.js';
 import { extractJobMetadataFromText } from '../services/compensation.js';
@@ -284,6 +285,130 @@ function extractContextWindowAroundUrl(rawDecoded: string, url: string, fallback
   return snippet.length >= 25 ? snippet.slice(0, 900) : fallbackText.slice(0, 900);
 }
 
+function stripEmailBoilerplate(rawText: string): string {
+  return rawText
+    .replace(/\u034f/g, '')
+    .replace(/\u00a0/g, ' ')
+    .replace(/<\s*https?:\/\/[^>]+>/gi, '')
+    // Outlook/Gmail forwarded header block
+    .replace(/_{5,}\s*\r?\n[\s\S]*?(?:Assunto|Subject):[^\n]*\r?\n?/i, '')
+    // LinkedIn personal recipient footer containing the user's own headline/course!
+    .replace(/(?:Este e-mail foi enviado a|This email was sent to)[\s\S]*$/i, '')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
+function parseLocationHint(text: string): {
+  city: string;
+  state: string;
+  locationLabel: string;
+  modality: 'remoto' | 'hibrido' | 'presencial' | 'nao_informado';
+} {
+  const isRemote = /\b(remoto|home office|100% remoto|teletrabalho)\b/i.test(text);
+  const isHybrid = /\bh[ií]brid[oa]\b/i.test(text);
+  const modality = isRemote ? 'remoto' : isHybrid ? 'hibrido' : 'nao_informado';
+
+  // "Lauro de Freitas, Bahia, Brasil" or "Salvador - BA" or "São Paulo e Região"
+  const brMatch = text.match(
+    /([A-ZÀ-Ý][a-zà-ÿ]+(?:\s+(?:de|da|do|das|dos|[A-ZÀ-Ý][a-zà-ÿ]+)){0,4})\s*(?:,|[-|\/])\s*(Bahia|BA|S[aã]o Paulo|SP|Rio de Janeiro|RJ|Minas Gerais|MG|Paran[aá]|PR|Santa Catarina|SC|Rio Grande do Sul|RS|Pernambuco|PE|Cear[aá]|CE|Distrito Federal|DF|Goi[aá]s|GO|Alagoas|AL|Sergipe|SE)\b/i,
+  );
+  if (brMatch) {
+    const city = brMatch[1].trim();
+    const state = brMatch[2].trim();
+    return {
+      city,
+      state,
+      locationLabel: isRemote ? `Remoto (${city} - ${state})` : `${city} - ${state}`,
+      modality,
+    };
+  }
+  const regionMatch = text.match(
+    /(S[aã]o Paulo|Rio de Janeiro|Belo Horizonte|Curitiba|Porto Alegre|Bras[ií]lia|Recife|Fortaleza|Salvador)\s+e\s+Regi[aã]o/i,
+  );
+  if (regionMatch) {
+    const city = regionMatch[1].trim();
+    const isSalvador = /salvador/i.test(city);
+    return {
+      city,
+      state: isSalvador ? 'BA' : '',
+      locationLabel: regionMatch[0].trim(),
+      modality,
+    };
+  }
+  return {
+    city: '',
+    state: '',
+    locationLabel: isRemote ? 'Remoto' : 'Alerta de E-mail',
+    modality,
+  };
+}
+
+interface ParsedHtmlJobCard {
+  cleanUrl: string;
+  title?: string;
+  company?: string;
+  locationText?: string;
+  snippet: string;
+}
+
+function extractLinkedInCardsFromHtml(decodedHtml: string): Map<string, ParsedHtmlJobCard> {
+  const byCleanUrl = new Map<string, ParsedHtmlJobCard>();
+  if (!decodedHtml) return byCleanUrl;
+
+  const $ = load(decodedHtml);
+  $('a[href]').each((_, el) => {
+    const href = $(el).attr('href') ?? '';
+    if (!/linkedin\.com\/(?:comm\/)?jobs\/view/i.test(href)) return;
+    const cleanUrl = cleanEmailJobUrl(href);
+    const linkText = $(el).text().replace(/\u034f/g, '').replace(/\s+/g, ' ').trim();
+    const containerText = $(el)
+      .closest('tr, td, div')
+      .text()
+      .replace(/\u034f/g, '')
+      .replace(/\u00a0/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 420);
+
+    const existing = byCleanUrl.get(cleanUrl) ?? {
+      cleanUrl,
+      snippet: containerText,
+    };
+
+    // Company · Location pattern inside LinkedIn card (e.g. "abler Vagas · Salvador, Bahia, Brasil")
+    const compLocMatch = containerText.match(/([^·\n]{2,80}?)\s*·\s*([^·\n]{2,90})/);
+    if (compLocMatch) {
+      const comp = compLocMatch[1].replace(/^.*?ex-funcion[aá]ri.*$/i, '').trim();
+      const loc = compLocMatch[2].trim();
+      if (!existing.company && comp && comp.length <= 60 && !/ex-aluno|ex-funcion/i.test(comp)) {
+        existing.company = comp;
+      }
+      if (!existing.locationText && loc && !/ex-aluno|ex-funcion|candidat/i.test(loc)) {
+        existing.locationText = loc;
+      }
+    }
+
+    // Prefer a concise non-boilerplate link text as the job title (ignore "Ver vaga", "Envie sua solicitação", company logo alt)
+    const isGenericLink =
+      !linkText ||
+      linkText.length < 4 ||
+      linkText.length > 140 ||
+      /^(?:ver vaga|candidatar|envie sua solicita|saiba mais|ver todas)/i.test(linkText);
+    if (!isGenericLink && (!existing.title || (existing.title.length < linkText.length && !/·/.test(linkText)))) {
+      existing.title = linkText;
+    }
+
+    if (containerText.length > existing.snippet.length) {
+      existing.snippet = containerText;
+    }
+
+    byCleanUrl.set(cleanUrl, existing);
+  });
+
+  return byCleanUrl;
+}
+
 export function extractJobsFromEmailText(params: {
   uid: number;
   subject: string;
@@ -304,25 +429,19 @@ export function extractJobsFromEmailText(params: {
     if (!clean || seenCleanUrls.has(clean)) continue;
     seenCleanUrls.add(clean);
     urlPairs.push({ raw, clean });
-    if (urlPairs.length >= 8) break;
+    if (urlPairs.length >= 12) break;
   }
 
-  const plainText = (
-    decodedText.trim() ? decodedText : stripHtml(decodedHtml)
-  )
-    .replace(/\u034f/g, '')
-    .replace(/\u00a0/g, ' ')
-    .replace(/[ \t]+/g, ' ')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
-
-  const forwarded = parseForwardedJobMetadata(params.subject, params.from, plainText);
+  const rawPlain = decodedText.trim() ? decodedText : stripHtml(decodedHtml);
+  const plainText = stripEmailBoilerplate(rawPlain);
+  const forwarded = parseForwardedJobMetadata(params.subject, params.from, rawPlain);
   const meta = extractJobMetadataFromText(`${forwarded.title}\n${plainText}`);
 
   if (urlPairs.length === 0) {
     if (!/\b(estagio|estágio|estagiario|estagiário)\b/i.test(`${forwarded.title} ${plainText}`)) {
       return [];
     }
+    const loc = parseLocationHint(`${forwarded.title}\n${plainText}`);
     return [
       {
         source: 'email',
@@ -330,10 +449,10 @@ export function extractJobsFromEmailText(params: {
         externalId: `uid:${params.uid}`,
         title: forwarded.title,
         company: forwarded.company,
-        city: '',
-        state: '',
-        locationLabel: 'Via Alerta de E-mail',
-        modality: /\b(remoto|home office)\b/i.test(plainText) ? 'remoto' : 'nao_informado',
+        city: loc.city,
+        state: loc.state,
+        locationLabel: loc.locationLabel,
+        modality: loc.modality,
         stipend: meta.stipend,
         benefits: meta.benefits,
         schedule: meta.schedule,
@@ -344,27 +463,38 @@ export function extractJobsFromEmailText(params: {
     ];
   }
 
+  const htmlCards = extractLinkedInCardsFromHtml(decodedHtml);
   const searchBlob = decodedHtml || decodedText;
+
   return urlPairs.map(({ raw, clean }, idx) => {
+    const card = htmlCards.get(clean);
     const contextText =
-      urlPairs.length === 1
-        ? plainText.slice(0, 900)
-        : extractContextWindowAroundUrl(searchBlob.replace(/&amp;/gi, '&'), raw, plainText);
+      card && card.snippet.length >= 15
+        ? card.snippet
+        : urlPairs.length === 1
+          ? plainText.slice(0, 900)
+          : stripEmailBoilerplate(
+              extractContextWindowAroundUrl(searchBlob.replace(/&amp;/gi, '&'), raw, plainText),
+            );
+    const cardTitle = card?.title || forwarded.title;
+    const cardCompany = card?.company || forwarded.company;
+    const loc = parseLocationHint(
+      [card?.locationText, cardTitle, contextText].filter(Boolean).join(' • '),
+    );
     const localMeta = urlPairs.length === 1 ? meta : extractJobMetadataFromText(contextText);
-    const isRemote = /\b(remoto|home office)\b/i.test(`${forwarded.title} ${contextText}`);
     const liMatch = clean.match(/linkedin\.com\/jobs\/view\/(\d{6,14})/i);
     const externalId = liMatch?.[1] ? `linkedin:${liMatch[1]}` : `uid:${params.uid}:${idx}`;
 
     return {
       source: 'email',
-      sourceLabel: detectSourceLabelFromEmail(forwarded.effectiveFrom, forwarded.title, clean),
+      sourceLabel: detectSourceLabelFromEmail(forwarded.effectiveFrom, cardTitle, clean),
       externalId,
-      title: forwarded.title,
-      company: forwarded.company,
-      city: '',
-      state: '',
-      locationLabel: isRemote ? 'Remoto' : 'Alerta de E-mail',
-      modality: isRemote ? 'remoto' : 'nao_informado',
+      title: cardTitle,
+      company: cardCompany,
+      city: loc.city,
+      state: loc.state,
+      locationLabel: loc.locationLabel,
+      modality: loc.modality,
       stipend: localMeta.stipend ?? meta.stipend,
       benefits: localMeta.benefits ?? meta.benefits,
       schedule: localMeta.schedule ?? meta.schedule,
