@@ -267,7 +267,7 @@ export class WhatsAppService implements WhatsAppJobSender {
       const sock = makeWASocket({
         ...(version ? { version } : {}),
         logger: this.logger,
-        browser: Browsers.ubuntu('BotEstagios'),
+        browser: Browsers.ubuntu('Jeff Estágios'),
         auth: {
           creds: state.creds,
           keys: makeCacheableSignalKeyStore(state.keys, this.logger),
@@ -766,7 +766,7 @@ export class WhatsAppService implements WhatsAppJobSender {
       const cities = resolveActiveCityRules(cfg).map((c) => c.name);
       await this.sendCommandReply(
         remoteJid,
-        `🎓 *EstágioBot — Filtros atuais*\n\n` +
+        `🎓 *Jeff Estágios — Filtros atuais*\n\n` +
           `*Cursos (${courses.length}):*\n${courses.join('\n') || 'Nenhum'}\n\n` +
           `*Cidades:* ${cities.join(', ') || 'Nenhuma'}\n` +
           `*Remoto:* ${cfg.includeRemote ? 'Sim' : 'Não'} • *Híbrido:* ${cfg.includeHybrid ? 'Sim' : 'Não'}\n\n` +
@@ -792,7 +792,7 @@ export class WhatsAppService implements WhatsAppJobSender {
         : 'Nenhuma varredura ainda';
       await this.sendCommandReply(
         remoteJid,
-        `📊 *Status do EstágioBot*\n\n` +
+        `📊 *Status do Jeff Estágios*\n\n` +
           `📤 Envios de mensagens: *${cfg.dispatch.sendingPaused ? '🛑 Parados (!retomar para reativar)' : '✅ Ativos'}*\n` +
           `⏱️ Agendador: *${cfg.search.schedulerEnabled ? `Ativo (${cfg.search.intervalMinutes} min)` : 'Pausado'}*\n` +
           `✈️ Destinos Telegram ativos: *${tgActive}*\n` +

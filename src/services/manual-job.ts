@@ -52,7 +52,7 @@ const JOB_PORTAL_HOSTS = new Set([
 ]);
 
 const BOT_MESSAGE_PREFIX_REGEX =
-  /^(?:🎓\s*\*EstágioBot|📊\s*\*Resumo|📅\s*\*Resumo|🗓️\s*\*Resumo|✅\s*\*Teste de conexão|🛑\s*\*Envios de mensagens|▶️\s*\*Envios e busca|🔎\s*Buscando)/i;
+  /^(?:🎓\s*\*(?:EstágioBot|Jeff Estágios)|📊\s*\*Resumo|📅\s*\*Resumo|🗓️\s*\*Resumo|✅\s*\*Teste de conexão|🛑\s*\*Envios de mensagens|▶️\s*\*Envios e busca|🔎\s*Buscando)/i;
 
 const GENERIC_SUBDOMAINS = new Set([
   'www',

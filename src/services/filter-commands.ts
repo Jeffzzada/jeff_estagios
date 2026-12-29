@@ -817,7 +817,7 @@ export async function runFilteredBatchSend(
 export function buildBotHelpText(channel: 'telegram' | 'whatsapp'): string {
   if (channel === 'telegram') {
     return (
-      `🎓 <b>EstágioBot (Salvador &amp; RMS) — Central de Ajuda</b>\n\n` +
+      `🎓 <b>Jeff Estágios (Salvador &amp; RMS) — Central de Ajuda</b>\n\n` +
       `<b>🔎 Busca &amp; Envio:</b>\n` +
       `/buscar — Faz uma varredura imediata em Gupy, CIEE, Nube, Super Estágios, IEL Bahia, Empregare e LinkedIn\n` +
       `/addvaga &lt;link, texto ou imagem&gt; — Lê link (Empregare, Gupy, LinkedIn), texto com e-mail/WhatsApp ou foto da vaga e abre prévia\n` +
@@ -849,7 +849,7 @@ export function buildBotHelpText(channel: 'telegram' | 'whatsapp'): string {
   }
 
   return (
-    `🎓 *EstágioBot (Salvador & RMS) — Central de Ajuda*\n` +
+    `🎓 *Jeff Estágios (Salvador & RMS) — Central de Ajuda*\n` +
     `_(Envie usando \`!\` ou \`/\`)_\n\n` +
     `*💬 Enviar Somente os Cursos Pedidos no WhatsApp:*\n` +
     `• \`!mandar ads\` — Envia só vagas de ADS no WhatsApp\n` +

@@ -438,7 +438,7 @@ export class TelegramService implements TelegramJobSender {
         : 'Nenhuma varredura ainda';
 
       await ctx.reply(
-        `📊 <b>Status do Bot de Estágios</b>\n\n` +
+        `📊 <b>Status do Jeff Estágios</b>\n\n` +
           `📤 Envios de mensagens: <b>${cfg.dispatch.sendingPaused ? '🛑 Parados (/retomar para reativar)' : '✅ Ativos'}</b>\n` +
           `⏱️ Agendador: <b>${cfg.search.schedulerEnabled ? `Ativo (${cfg.search.intervalMinutes} min)` : 'Pausado'}</b>\n` +
           `✈️ Destinos Telegram ativos: <b>${tgActive}</b>\n` +

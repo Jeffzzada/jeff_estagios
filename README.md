@@ -1,4 +1,4 @@
-# EstágioBot — Salvador & RMS (`bot_estagios`)
+# Jeff Estágios — Salvador & RMS (`bot_estagios`)
 
 Bot automatizado em **Node.js + TypeScript** para buscar, filtrar e monitorar vagas de estágio em **Salvador e Região Metropolitana (RMS)** + **Remoto**, enviando alertas formatados para **WhatsApp** e **Telegram** com **Painel Web** local e remoto (via Cloudflare Tunnel).
 
