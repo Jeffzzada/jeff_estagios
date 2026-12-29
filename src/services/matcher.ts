@@ -385,7 +385,7 @@ export function matchJob(
   search: SearchSettings,
   dispatch: Pick<
     DispatchSettings,
-    'template' | 'telegramLinkLabel' | 'showMissingCompensation' | 'watermark'
+    'template' | 'telegramLinkLabel' | 'showMissingCompensation' | 'showMatchReason' | 'watermark'
   >,
 ): MatchedJob | null {
   if (!isInternshipCompatible(job)) {
@@ -447,6 +447,7 @@ export function matchJob(
   const courseRules = resolveActiveCourseRules(search);
   const extraKws = search.extraKeywords.map((k) => k.trim()).filter(Boolean);
   const matchedCourses: string[] = [];
+  const matchedTerms: string[] = [];
 
   for (const rule of courseRules) {
     const excluded = rule.excludeKeywords.some((ek) =>
@@ -460,11 +461,12 @@ export function matchJob(
     }
 
     if (useStrictExplicitList) {
-      const directExplicitHit = rule.keywords.some((kw) =>
+      const directHitKw = rule.keywords.find((kw) =>
         matchesKeywordSafely(strictPoolRaw, strictPoolNorm, kw),
       );
-      if (directExplicitHit) {
+      if (directHitKw) {
         matchedCourses.push(rule.name);
+        matchedTerms.push(`${rule.name}: "${directHitKw}"`);
         continue;
       }
 
@@ -477,6 +479,9 @@ export function matchJob(
         GENERIC_TI_SPAN_PATTERN.test(strictPoolNorm);
       if (isGenericEngineeringSpan || isGenericTiSpan) {
         matchedCourses.push(rule.name);
+        matchedTerms.push(
+          `${rule.name}: ${isGenericEngineeringSpan ? 'Engenharias genérica' : 'Área de TI genérica'}`,
+        );
         continue;
       }
 
@@ -485,21 +490,23 @@ export function matchJob(
         ruleCat &&
         combinedExplicitMeta.categories.has(ruleCat)
       ) {
-        const bodyKeywordHit = rule.keywords.some((kw) =>
+        const bodyHitKw = rule.keywords.find((kw) =>
           matchesKeywordSafely(rawRequiredBody, normRequiredBody, kw),
         );
-        if (bodyKeywordHit) {
+        if (bodyHitKw) {
           matchedCourses.push(rule.name);
+          matchedTerms.push(`${rule.name}: "${bodyHitKw}" (correlata)`);
         }
       }
       continue;
     }
 
-    const hit = rule.keywords.some((kw) =>
+    const hitKw = rule.keywords.find((kw) =>
       matchesKeywordSafely(rawRequiredBody, normRequiredBody, kw),
     );
-    if (hit) {
+    if (hitKw) {
       matchedCourses.push(rule.name);
+      matchedTerms.push(`${rule.name}: "${hitKw}"`);
     }
   }
 
@@ -521,7 +528,12 @@ export function matchJob(
         ? matchedExtras.map((e) => `Palavra-chave: ${e}`)
         : ['Qualquer curso'];
 
-  const reasonParts = [cityMatch.reason, `Cursos: ${displayMatches.join(', ')}`].filter(Boolean);
+  const reasonParts = [
+    cityMatch.reason,
+    matchedTerms.length > 0
+      ? `Match: ${matchedTerms.slice(0, 4).join('; ')}`
+      : `Cursos: ${displayMatches.join(', ')}`,
+  ].filter(Boolean);
 
   return decorateMatchedJob(
     job,
@@ -535,6 +547,7 @@ export function matchJob(
     dispatch.telegramLinkLabel,
     {
       showMissingCompensation: dispatch.showMissingCompensation,
+      showMatchReason: dispatch.showMatchReason,
       watermark: dispatch.watermark,
     },
   );

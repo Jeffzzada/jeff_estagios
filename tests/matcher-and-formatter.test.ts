@@ -489,3 +489,53 @@ test('Conhecimento em Informática in an Administração/Marketing job must NOT 
   };
   assert.equal(matchJob(vendasDigitais, tiOnlySearch, cfg.dispatch), null);
 });
+
+test('matchReason explains matched term, supports {{motivo}} token, and appends automatically only when showMatchReason is enabled', () => {
+  const cfg = buildDefaultConfig({});
+
+  // Default: showMatchReason=false keeps public message clean while populating matchReason
+  const hidden = matchJob(
+    baseJob({
+      externalId: '501',
+      title: 'Estágio em Análise e Desenvolvimento de Sistemas',
+      description: 'Atuar com APIs e banco de dados em Salvador.',
+    }),
+    cfg.search,
+    cfg.dispatch,
+  );
+  assert.ok(hidden);
+  assert.match(hidden.matchReason, /Cidade: Salvador/);
+  assert.match(hidden.matchReason, /Match:/);
+  assert.equal(hidden.whatsappText.includes('Motivo do envio:'), false);
+
+  // Enabled: appends reason line cleanly before watermark
+  const shown = matchJob(
+    baseJob({
+      externalId: '502',
+      title: 'Estágio em Análise e Desenvolvimento de Sistemas',
+      description: 'Atuar com APIs e banco de dados em Salvador.',
+    }),
+    cfg.search,
+    { ...cfg.dispatch, showMatchReason: true },
+  );
+  assert.ok(shown);
+  assert.match(shown.whatsappText, /🎯 \*Motivo do envio:\*/);
+  assert.match(shown.telegramHtml, /🎯 <b>Motivo do envio:<\/b>/);
+  const reasonIdx = shown.whatsappText.indexOf('Motivo do envio:');
+  const watermarkIdx = shown.whatsappText.indexOf(DEFAULT_JOB_WATERMARK_URL);
+  assert.ok(reasonIdx >= 0 && watermarkIdx > reasonIdx);
+
+  // Template with {{motivo}} renders it once without double-appending
+  const customTpl = formatJobMessage(
+    {
+      titulo: 'Estágio em ADS',
+      motivo: 'Indicação do professor',
+      fonte: 'Manual',
+      link: 'https://empresa.gupy.io/job/1',
+    },
+    '🎓 *{{titulo}}*\n{{#motivo}}🎯 {{motivo}}{{/motivo}}\n🔗 {{link}}',
+    { showMatchReason: true, watermark: cfg.dispatch.watermark },
+  );
+  assert.equal(customTpl.whatsappText.split('Indicação do professor').length - 1, 1);
+  assert.equal(customTpl.whatsappText.includes('Motivo do envio:'), false);
+});

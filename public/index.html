@@ -684,7 +684,7 @@
       <div class="grid-2">
         <div class="card">
           <h2>Template &amp; Regras de Disparo</h2>
-          <p class="hint">Variáveis: <code>{{titulo}}</code>, <code>{{cursos}}</code>, <code>{{empresa}}</code>, <code>{{local}}</code>, <code>{{modalidade}}</code>, <code>{{bolsa}}</code>, <code>{{beneficios}}</code>, <code>{{horario}}</code>, <code>{{resumo}}</code>, <code>{{fonte}}</code>, <code>{{link}}</code>.</p>
+          <p class="hint">Variáveis: <code>{{titulo}}</code>, <code>{{cursos}}</code>, <code>{{empresa}}</code>, <code>{{local}}</code>, <code>{{modalidade}}</code>, <code>{{bolsa}}</code>, <code>{{beneficios}}</code>, <code>{{horario}}</code>, <code>{{resumo}}</code>, <code>{{motivo}}</code>, <code>{{fonte}}</code>, <code>{{link}}</code>.</p>
 
           <label class="field">
             <span>Template da mensagem</span>
@@ -725,6 +725,11 @@
           <label class="checkbox">
             <input id="disp-show-missing-bolsa" type="checkbox" checked />
             <span>Exibir "Não informada na vaga" quando a empresa não divulgar a bolsa</span>
+          </label>
+
+          <label class="checkbox">
+            <input id="disp-show-match-reason" type="checkbox" />
+            <span>Exibir "Motivo do envio" automaticamente na mensagem dos grupos (além de salvar no Histórico)</span>
           </label>
 
           <label class="checkbox">

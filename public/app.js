@@ -736,16 +736,38 @@ function renderHistoryTab(state) {
             <div class="list-item-sub">
               ${formatDateTime(h.createdAt)} • Cursos: ${esc((h.matchedCourses || []).join(', '))}<br/>
               ${esc(h.locationLabel)} • Envios: ${ok}/${tot}<br/>
+              🎯 <strong>Motivo:</strong> ${esc(h.matchReason || 'Não registrado (envio anterior)')}<br/>
               ${/^https?:\/\//i.test(h.url || '') ? `<a href="${esc(h.url)}" target="_blank" rel="noopener noreferrer">${esc(h.url)}</a>` : `<span>🔗 ${esc(h.url || '')}</span>`}
             </div>
           </div>
-          <div class="list-item-actions">
+          <div class="list-item-actions" style="display:flex;flex-direction:column;gap:6px;">
+            <button class="btn btn-secondary btn-sm btn-edit-reason" data-id="${esc(h.id)}" data-reason="${esc(h.matchReason || '')}" type="button">✏️ Motivo</button>
             <button class="btn btn-danger btn-sm btn-remove-history" data-id="${esc(h.id)}" data-title="${esc(h.title)}" type="button">🗑️ Remover</button>
           </div>
         </div>
       `;
     })
     .join('');
+
+  list.querySelectorAll('.btn-edit-reason').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.id;
+      const current = btn.dataset.reason || '';
+      const next = prompt('Motivo / observação para esta vaga enviada (deixe vazio para limpar):', current);
+      if (next === null) return;
+      btn.disabled = true;
+      try {
+        await api(`/api/history/${encodeURIComponent(id)}/reason`, {
+          method: 'PATCH',
+          body: JSON.stringify({ matchReason: next.trim() }),
+        });
+        showToast('Motivo atualizado no histórico!');
+      } catch (err) {
+        btn.disabled = false;
+        showToast(err.message);
+      }
+    });
+  });
 
   list.querySelectorAll('.btn-remove-history').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -845,6 +867,7 @@ function hydrateFormsOnce(state) {
   $('disp-max-cycle').value = d.maxJobsPerCycle ?? 15;
   $('disp-tg-label').value = d.telegramLinkLabel || '';
   $('disp-show-missing-bolsa').checked = d.showMissingCompensation !== false;
+  if ($('disp-show-match-reason')) $('disp-show-match-reason').checked = Boolean(d.showMatchReason);
   $('disp-sending-paused').checked = Boolean(d.sendingPaused);
   if ($('disp-manual-keywords')) {
     $('disp-manual-keywords').value = (d.manualKeywords || []).join(', ');
@@ -1369,6 +1392,9 @@ $('btn-save-dispatch').addEventListener('click', async () => {
         dedupRetentionDays: Number($('disp-dedup-days').value),
         maxJobsPerCycle: Number($('disp-max-cycle').value),
         showMissingCompensation: $('disp-show-missing-bolsa').checked,
+        showMatchReason: $('disp-show-match-reason')
+          ? $('disp-show-match-reason').checked
+          : false,
         sendingPaused: $('disp-sending-paused').checked,
         manualKeywords: splitCsv($('disp-manual-keywords')?.value || ''),
         telegramLinkLabel: $('disp-tg-label').value.trim(),

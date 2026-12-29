@@ -1215,6 +1215,7 @@ test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages fr
     });
 
     assert.equal(store.getHistory(10).length, 1);
+    assert.equal(dispatched.matchReason, 'Teste');
     assert.equal(dispatched.deliveries[0].messageId, '77');
     assert.equal(dispatched.deliveries[1].messageId, 'WA-MSG-1');
 
@@ -1249,6 +1250,15 @@ test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages fr
       port: 0,
     });
     const app = (dashboard as unknown as { app: express.Express }).app;
+
+    const patchReasonRes = await invokeExpress(
+      app,
+      'PATCH',
+      `/api/history/${encodeURIComponent(dispatched.id)}/reason`,
+      { matchReason: 'Enviada para validar correlação de Marketing' },
+    );
+    assert.equal(patchReasonRes.status, 200);
+    assert.equal(store.getHistory(10)[0]?.matchReason, 'Enviada para validar correlação de Marketing');
 
     const delRes = await invokeExpress(
       app,

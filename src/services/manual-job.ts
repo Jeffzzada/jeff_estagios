@@ -1155,23 +1155,32 @@ export async function buildManualMatchedJobFromInput(params: {
     url: finalApplyTarget,
   };
 
+  const explicitReasonMatch = userNotes.match(
+    /(?:^|\n)\s*(?:🎯\s*)?\*?(?:motivo|raz[aã]o|observa[cç][aã]o|obs)\s*:\*?\s*([^\n]{2,200})/i,
+  );
+  const baseReason =
+    params.sourceOrigin === 'image'
+      ? 'Adicionada manualmente via leitura de imagem'
+      : fetchedFromLink
+        ? `Adicionada manualmente via link (${sourceLabel})`
+        : 'Adicionada manualmente pelo administrador';
+  const matchReason = explicitReasonMatch?.[1]
+    ? cleanLine(explicitReasonMatch[1])
+    : baseReason;
+
   const job = decorateMatchedJob(
     scraped,
     {
       jobKey,
       matchedCourses,
       matchedCity: city || locationLabel,
-      matchReason:
-        params.sourceOrigin === 'image'
-          ? 'Adicionada manualmente via leitura de imagem'
-          : fetchedFromLink
-            ? `Adicionada manualmente via link (${sourceLabel})`
-            : 'Adicionada manualmente pelo administrador',
+      matchReason,
     },
     cfg.dispatch.template,
     cfg.dispatch.telegramLinkLabel,
     {
       showMissingCompensation: cfg.dispatch.showMissingCompensation,
+      showMatchReason: cfg.dispatch.showMatchReason,
       watermark: cfg.dispatch.watermark,
     },
   );

@@ -530,6 +530,27 @@ export class WebDashboardServer {
       res.json({ ok: true, seenJobsCount: 0 });
     });
 
+    this.app.patch('/api/history/:id/reason', async (req: Request, res: Response) => {
+      try {
+        const id = String(req.params.id ?? '').trim();
+        if (!id) {
+          res.status(400).json({ ok: false, error: 'ID inválido.' });
+          return;
+        }
+        const body = (req.body ?? {}) as { matchReason?: string };
+        const reason = typeof body.matchReason === 'string' ? body.matchReason.trim() : '';
+        const updated = await this.deps.store.updateHistoryItemReason(id, reason);
+        if (!updated) {
+          res.status(404).json({ ok: false, error: 'Vaga não encontrada no histórico.' });
+          return;
+        }
+        this.notifyStateChanged();
+        res.json({ ok: true, item: updated });
+      } catch (error) {
+        res.status(400).json({ ok: false, error: (error as Error).message });
+      }
+    });
+
     this.app.delete('/api/history/:id', async (req: Request, res: Response) => {
       try {
         const id = String(req.params.id ?? '').trim();
@@ -779,6 +800,10 @@ export class WebDashboardServer {
               body.showMissingCompensation !== undefined
                 ? Boolean(body.showMissingCompensation)
                 : current.showMissingCompensation,
+            showMatchReason:
+              body.showMatchReason !== undefined
+                ? Boolean(body.showMatchReason)
+                : current.showMatchReason,
             sendingPaused:
               body.sendingPaused !== undefined ? Boolean(body.sendingPaused) : current.sendingPaused,
             manualKeywords: Array.isArray(body.manualKeywords)

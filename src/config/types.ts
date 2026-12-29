@@ -136,6 +136,7 @@ export interface DispatchSettings {
   dedupRetentionDays: number;
   maxJobsPerCycle: number;
   showMissingCompensation?: boolean;
+  showMatchReason?: boolean;
   sendingPaused?: boolean;
   manualKeywords?: string[];
   ocr?: ImageOcrSettings;
@@ -268,6 +269,7 @@ export interface JobHistoryItem {
   modality: WorkModality;
   stipend?: string;
   matchedCourses: string[];
+  matchReason?: string;
   url: string;
   whatsappText: string;
   telegramHtml: string;

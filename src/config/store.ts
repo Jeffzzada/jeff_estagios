@@ -93,6 +93,7 @@ export function buildDefaultConfig(env: NodeJS.ProcessEnv = process.env): AppCon
       dedupRetentionDays: 45,
       maxJobsPerCycle: 15,
       showMissingCompensation: true,
+      showMatchReason: false,
       sendingPaused: false,
       manualKeywords: [
         'estágio',
@@ -192,6 +193,8 @@ function mergeConfig(base: AppConfig, incoming?: Partial<AppConfig>): AppConfig 
     dispatch: {
       ...base.dispatch,
       ...incoming.dispatch,
+      showMatchReason:
+        incoming.dispatch?.showMatchReason ?? base.dispatch.showMatchReason ?? false,
       sendingPaused: incoming.dispatch?.sendingPaused ?? base.dispatch.sendingPaused ?? false,
       watermark:
         incoming.dispatch?.watermark !== undefined
@@ -525,6 +528,14 @@ export class ConfigStore {
     }
     await this.persist();
     return structuredClone(removed);
+  }
+
+  async updateHistoryItemReason(id: string, matchReason: string): Promise<JobHistoryItem | null> {
+    const item = this.data.history.find((h) => h.id === id);
+    if (!item) return null;
+    item.matchReason = matchReason.trim() || undefined;
+    await this.persist();
+    return structuredClone(item);
   }
 
   private persist(): Promise<void> {

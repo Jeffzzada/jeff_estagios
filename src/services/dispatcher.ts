@@ -276,6 +276,7 @@ export class JobDispatcher {
       modality: job.modality,
       stipend: job.stipend,
       matchedCourses: job.matchedCourses,
+      matchReason: job.matchReason?.trim() || undefined,
       url: job.url,
       whatsappText: job.whatsappText,
       telegramHtml: job.telegramHtml,
@@ -286,7 +287,7 @@ export class JobDispatcher {
     const okCount = deliveries.filter((d) => d.ok).length;
     emitRuntimeLog(
       okCount === deliveries.length ? 'info' : 'warn',
-      `🎓 [Vaga Enviada] [${job.sourceLabel}] "${job.title.slice(0, 50)}" (${job.matchedCourses.join(', ')}) → ${okCount}/${deliveries.length} destinos`,
+      `🎓 [Vaga Enviada] [${job.sourceLabel}] "${job.title.slice(0, 50)}" (${job.matchedCourses.join(', ')}) → ${okCount}/${deliveries.length} destinos${job.matchReason ? ` | 🎯 ${job.matchReason}` : ''}`,
     );
 
     if (deliveries.length > 0) {

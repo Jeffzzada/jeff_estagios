@@ -11,6 +11,7 @@ export interface JobTemplateVariables {
   beneficios?: string;
   horario?: string;
   resumo?: string;
+  motivo?: string;
   fonte: string;
   link: string;
 }
@@ -30,6 +31,7 @@ const TOKEN_VALUES_ORDER: Array<keyof JobTemplateVariables> = [
   'beneficios',
   'horario',
   'resumo',
+  'motivo',
   'fonte',
   'link',
 ];
@@ -134,7 +136,7 @@ export function buildJobTemplateVariables(
     | 'displayCourses'
     | 'sourceLabel'
     | 'url'
-  > & { matchedCourses?: string[] },
+  > & { matchedCourses?: string[]; matchReason?: string },
   options?: { showMissingCompensation?: boolean },
 ): JobTemplateVariables {
   const summarySource = job.summary?.trim()
@@ -156,8 +158,24 @@ export function buildJobTemplateVariables(
     beneficios: job.benefits || undefined,
     horario: job.schedule || undefined,
     resumo: summarySource ? truncateText(summarySource, 240) : undefined,
+    motivo: job.matchReason?.trim() || undefined,
     fonte: job.sourceLabel,
     link: job.url,
+  };
+}
+
+function appendMatchReason(
+  formatted: FormattedJobMessage,
+  rawReason: string | undefined,
+  templateUsesToken: boolean,
+  enabled?: boolean,
+): FormattedJobMessage {
+  const reason = rawReason?.trim();
+  if (!enabled || !reason || templateUsesToken) return formatted;
+  const line = `🎯 *Motivo do envio:* ${reason}`;
+  return {
+    whatsappText: `${formatted.whatsappText}\n\n${line}`,
+    telegramHtml: `${formatted.telegramHtml}\n\n${applyTelegramMarkdown(line)}`,
   };
 }
 
@@ -184,14 +202,21 @@ function appendWatermark(
 export function formatJobMessage(
   vars: JobTemplateVariables,
   template: string,
-  options?: { telegramLinkLabel?: string; watermark?: string },
+  options?: { telegramLinkLabel?: string; watermark?: string; showMatchReason?: boolean },
 ): FormattedJobMessage {
+  const templateUsesMotivo = template.includes('{{motivo}}');
   const withConditionals = resolveConditionals(template, vars);
-  const formatted = {
+  const rendered = {
     whatsappText: renderWhatsAppMarkdown(withConditionals, vars),
     telegramHtml: renderTelegramHtml(withConditionals, vars, options?.telegramLinkLabel),
   };
-  return appendWatermark(formatted, options?.watermark);
+  const withReason = appendMatchReason(
+    rendered,
+    vars.motivo,
+    templateUsesMotivo,
+    options?.showMatchReason,
+  );
+  return appendWatermark(withReason, options?.watermark);
 }
 
 export function decorateMatchedJob(
@@ -199,18 +224,20 @@ export function decorateMatchedJob(
   matched: Pick<MatchedJob, 'jobKey' | 'matchedCourses' | 'matchedCity' | 'matchReason'>,
   template: string,
   telegramLinkLabel?: string,
-  options?: { showMissingCompensation?: boolean; watermark?: string },
+  options?: { showMissingCompensation?: boolean; watermark?: string; showMatchReason?: boolean },
 ): MatchedJob {
   const vars = buildJobTemplateVariables(
     {
       ...job,
       matchedCourses: matched.matchedCourses,
+      matchReason: matched.matchReason,
     },
     options,
   );
   const formatted = formatJobMessage(vars, template, {
     telegramLinkLabel,
     watermark: options?.watermark,
+    showMatchReason: options?.showMatchReason,
   });
   return {
     ...job,

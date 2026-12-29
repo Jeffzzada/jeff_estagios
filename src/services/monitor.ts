@@ -152,6 +152,7 @@ export class MonitorService {
           config.dispatch.telegramLinkLabel,
           {
             showMissingCompensation: config.dispatch.showMissingCompensation,
+            showMatchReason: config.dispatch.showMatchReason,
             watermark: config.dispatch.watermark,
           },
         );
