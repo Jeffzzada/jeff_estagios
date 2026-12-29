@@ -769,6 +769,10 @@ export class WebDashboardServer {
               body.telegramLinkLabel !== undefined
                 ? String(body.telegramLinkLabel)
                 : current.telegramLinkLabel,
+            watermark:
+              body.watermark !== undefined
+                ? String(body.watermark).trim()
+                : current.watermark,
             template: body.template?.trim() ? body.template : current.template,
           },
         });

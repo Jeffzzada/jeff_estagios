@@ -17,6 +17,10 @@ import type {
   WhatsAppTarget,
 } from './types.js';
 
+export const DEFAULT_JOB_WATERMARK_URL = 'https://chat.whatsapp.com/CmTc5fi0pDGA89hzqe0XDv';
+
+export const DEFAULT_JOB_WATERMARK = `📢 *Mais vagas no grupo:* ${DEFAULT_JOB_WATERMARK_URL}`;
+
 export const DEFAULT_JOB_TEMPLATE = `🎓 *{{titulo}}*
 
 {{#cursos}}📚 *Cursos:* {{cursos}}{{/cursos}}
@@ -105,6 +109,7 @@ export function buildDefaultConfig(env: NodeJS.ProcessEnv = process.env): AppCon
         ocrSpaceApiKey: (env.OCR_SPACE_API_KEY ?? '').trim() || undefined,
       },
       telegramLinkLabel: '',
+      watermark: DEFAULT_JOB_WATERMARK,
       template: DEFAULT_JOB_TEMPLATE,
     },
     monitor: {
@@ -188,6 +193,10 @@ function mergeConfig(base: AppConfig, incoming?: Partial<AppConfig>): AppConfig 
       ...base.dispatch,
       ...incoming.dispatch,
       sendingPaused: incoming.dispatch?.sendingPaused ?? base.dispatch.sendingPaused ?? false,
+      watermark:
+        incoming.dispatch?.watermark !== undefined
+          ? incoming.dispatch.watermark
+          : base.dispatch.watermark,
       ocr: {
         ...base.dispatch.ocr,
         ...incoming.dispatch?.ocr,

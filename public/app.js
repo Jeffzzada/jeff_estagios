@@ -809,6 +809,7 @@ function hydrateFormsOnce(state) {
 
   const d = state.config.dispatch;
   $('disp-template').value = d.template || '';
+  if ($('disp-watermark')) $('disp-watermark').value = d.watermark || '';
   $('disp-delay-min').value = d.delayMinMs ?? 3000;
   $('disp-delay-max').value = d.delayMaxMs ?? 7000;
   $('disp-dedup-days').value = d.dedupRetentionDays ?? 45;
@@ -1342,6 +1343,7 @@ $('btn-save-dispatch').addEventListener('click', async () => {
         sendingPaused: $('disp-sending-paused').checked,
         manualKeywords: splitCsv($('disp-manual-keywords')?.value || ''),
         telegramLinkLabel: $('disp-tg-label').value.trim(),
+        watermark: $('disp-watermark') ? $('disp-watermark').value.trim() : undefined,
         ocr: {
           geminiApiKey: $('disp-ocr-gemini-key')?.value.trim() || undefined,
           geminiModel: $('disp-ocr-gemini-model')?.value.trim() || undefined,

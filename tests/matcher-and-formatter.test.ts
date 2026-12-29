@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { buildDefaultConfig } from '../src/config/store.js';
+import { buildDefaultConfig, DEFAULT_JOB_WATERMARK_URL } from '../src/config/store.js';
 import type { ScrapedJob } from '../src/config/types.js';
 import { extractJobMetadataFromText } from '../src/services/compensation.js';
 import { formatJobMessage } from '../src/services/formatter.js';
@@ -421,4 +421,44 @@ test('matchJob fixes generic Engenharias, Estagio Tecnico level filtering, title
   assert.ok(visagioDev.matchedCourses.includes('Engenharia da Computação'));
   assert.ok(visagioDev.matchedCourses.includes('Engenharia Mecânica'));
   assert.ok(visagioDev.matchedCourses.includes('Engenharia de Controle e Automação'));
+});
+
+test('watermark link is appended to WhatsApp and Telegram messages without duplicating and summary overrides intro description', () => {
+  const cfg = buildDefaultConfig({});
+  assert.ok(cfg.dispatch.watermark?.includes(DEFAULT_JOB_WATERMARK_URL));
+
+  // Existing custom template without watermark still gets the watermark automatically
+  const oldTemplate =
+    '🎓 *{{titulo}}*\n{{#resumo}}📝 {{resumo}}{{/resumo}}\n🔗 {{link}}';
+  const matched = matchJob(
+    baseJob({
+      externalId: '888',
+      title: 'Estágio em Administração',
+      description: 'Somos a maior empresa do Brasil.\nResponsabilidades: apoio financeiro.',
+      summary: 'Apoiar rotinas financeiras e conciliação bancária.',
+    }),
+    cfg.search,
+    { ...cfg.dispatch, template: oldTemplate },
+  );
+  assert.ok(matched);
+  assert.match(matched.whatsappText, /📝 Apoiar rotinas financeiras/);
+  assert.equal(matched.whatsappText.includes('Somos a maior empresa'), false);
+  assert.equal(matched.whatsappText.includes(DEFAULT_JOB_WATERMARK_URL), true);
+  assert.equal(matched.telegramHtml.includes(DEFAULT_JOB_WATERMARK_URL), true);
+  assert.match(matched.telegramHtml, /<b>Mais vagas no grupo:<\/b>/);
+
+  // If the template already includes the watermark URL, do not append a second copy
+  const withInlineUrl = formatJobMessage(
+    {
+      titulo: 'Estágio em ADS',
+      fonte: 'Gupy',
+      link: 'https://empresa.gupy.io/job/1',
+    },
+    `🎓 *{{titulo}}*\n🔗 {{link}}\nEntre: ${DEFAULT_JOB_WATERMARK_URL}`,
+    { watermark: cfg.dispatch.watermark },
+  );
+  const waCount = withInlineUrl.whatsappText.split(DEFAULT_JOB_WATERMARK_URL).length - 1;
+  const tgCount = withInlineUrl.telegramHtml.split(DEFAULT_JOB_WATERMARK_URL).length - 1;
+  assert.equal(waCount, 1);
+  assert.equal(tgCount, 1);
 });

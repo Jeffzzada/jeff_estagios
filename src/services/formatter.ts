@@ -89,17 +89,21 @@ function renderWhatsAppMarkdown(resolvedTemplate: string, vars: JobTemplateVaria
   return cleanupBlankLines(output);
 }
 
+function applyTelegramMarkdown(text: string): string {
+  let html = escapeTelegramHtml(text);
+  html = html.replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+  html = html.replace(/~([^~\n]+)~/g, '<s>$1</s>');
+  html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+  html = html.replace(/(^|[\s(>])_([^_\n]+)_/g, '$1<i>$2</i>');
+  return html;
+}
+
 function renderTelegramHtml(
   resolvedTemplate: string,
   vars: JobTemplateVariables,
   telegramLinkLabel?: string,
 ): string {
-  let html = escapeTelegramHtml(resolvedTemplate);
-
-  html = html.replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
-  html = html.replace(/~([^~\n]+)~/g, '<s>$1</s>');
-  html = html.replace(/`([^`\n]+)`/g, '<code>$1</code>');
-  html = html.replace(/(^|[\s(>])_([^_\n]+)_/g, '$1<i>$2</i>');
+  let html = applyTelegramMarkdown(resolvedTemplate);
 
   const label = telegramLinkLabel?.trim();
   for (const key of TOKEN_VALUES_ORDER) {
@@ -125,6 +129,7 @@ export function buildJobTemplateVariables(
     | 'benefits'
     | 'schedule'
     | 'description'
+    | 'summary'
     | 'requirements'
     | 'displayCourses'
     | 'sourceLabel'
@@ -132,9 +137,11 @@ export function buildJobTemplateVariables(
   > & { matchedCourses?: string[] },
   options?: { showMissingCompensation?: boolean },
 ): JobTemplateVariables {
-  const summarySource = [job.description, job.requirements]
-    .filter((v): v is string => Boolean(v && v.trim()))
-    .join(' • ');
+  const summarySource = job.summary?.trim()
+    ? job.summary.trim()
+    : [job.description, job.requirements]
+        .filter((v): v is string => Boolean(v && v.trim()))
+        .join(' • ');
   const courseList = job.displayCourses?.length ? job.displayCourses : job.matchedCourses;
 
   return {
@@ -154,16 +161,37 @@ export function buildJobTemplateVariables(
   };
 }
 
+function appendWatermark(
+  formatted: FormattedJobMessage,
+  rawWatermark?: string,
+): FormattedJobMessage {
+  const watermark = rawWatermark?.trim();
+  if (!watermark) return formatted;
+
+  const urlMatch = watermark.match(/https?:\/\/\S+/i);
+  const needle = urlMatch ? urlMatch[0] : watermark;
+
+  const whatsappText = formatted.whatsappText.includes(needle)
+    ? formatted.whatsappText
+    : `${formatted.whatsappText}\n\n${watermark}`;
+  const telegramHtml = formatted.telegramHtml.includes(escapeTelegramHtml(needle))
+    ? formatted.telegramHtml
+    : `${formatted.telegramHtml}\n\n${applyTelegramMarkdown(watermark)}`;
+
+  return { whatsappText, telegramHtml };
+}
+
 export function formatJobMessage(
   vars: JobTemplateVariables,
   template: string,
-  options?: { telegramLinkLabel?: string },
+  options?: { telegramLinkLabel?: string; watermark?: string },
 ): FormattedJobMessage {
   const withConditionals = resolveConditionals(template, vars);
-  return {
+  const formatted = {
     whatsappText: renderWhatsAppMarkdown(withConditionals, vars),
     telegramHtml: renderTelegramHtml(withConditionals, vars, options?.telegramLinkLabel),
   };
+  return appendWatermark(formatted, options?.watermark);
 }
 
 export function decorateMatchedJob(
@@ -171,7 +199,7 @@ export function decorateMatchedJob(
   matched: Pick<MatchedJob, 'jobKey' | 'matchedCourses' | 'matchedCity' | 'matchReason'>,
   template: string,
   telegramLinkLabel?: string,
-  options?: { showMissingCompensation?: boolean },
+  options?: { showMissingCompensation?: boolean; watermark?: string },
 ): MatchedJob {
   const vars = buildJobTemplateVariables(
     {
@@ -180,7 +208,10 @@ export function decorateMatchedJob(
     },
     options,
   );
-  const formatted = formatJobMessage(vars, template, { telegramLinkLabel });
+  const formatted = formatJobMessage(vars, template, {
+    telegramLinkLabel,
+    watermark: options?.watermark,
+  });
   return {
     ...job,
     ...matched,

@@ -8,7 +8,13 @@ import {
   normalizeEmpregareStipend,
   parseEmpregareDetailHtml,
 } from '../src/sources/empregare.js';
-import { parseGupyNextData, resolveGupyCompanyName } from '../src/sources/gupy.js';
+import {
+  extractGupySummary,
+  normalizeGupyText,
+  parseGupyDetailHtml,
+  parseGupyNextData,
+  resolveGupyCompanyName,
+} from '../src/sources/gupy.js';
 import { mapIelJob } from '../src/sources/iel.js';
 import { parseLinkedInSearchCards } from '../src/sources/linkedin.js';
 import {
@@ -442,4 +448,80 @@ test('mapEmpregareJob and parseEmpregareDetailHtml map public Empregare API & Jo
   assert.equal(emailJobs.length, 1);
   assert.equal(emailJobs[0].sourceLabel, 'Empregare (E-mail)');
   assert.equal(emailJobs[0].url, 'https://www.empregare.com/pt-br/vaga-estagio-manutencao_186658');
+});
+
+test('normalizeGupyText, extractGupySummary, and parseGupyDetailHtml strip company intros and preserve metadata', () => {
+  // 1. Rede D'Or glued headings & punctuation
+  const redeDorRaw =
+    'Estamos em busca de estudantes para nosso Banco de Talentos de Estagiário(a) em Administração, vivenciando uma experiência prática intensa, com participação ativa na rotina da maior empresa de saúde da América Latina.As oportunidades surgem ao longo do ano.Responsabilidades e atribuiçõesApoiar o processo de aquisição de materiais;Solicitar orçamentos aos fornecedores;Auxiliar na emissão de pedidos de compra.Requisitos e qualificaçõesCurso elegível: Graduação em Administração ou Ciências Contábeis;';
+  const redeDorNorm = normalizeGupyText(redeDorRaw);
+  assert.match(redeDorNorm, /Latina\. As oportunidades/);
+  assert.match(redeDorNorm, /materiais; Solicitar/);
+  assert.match(redeDorNorm, /Curso elegível:/);
+  const redeDorSummary = extractGupySummary(redeDorRaw);
+  assert.ok(redeDorSummary);
+  assert.equal(redeDorSummary.startsWith('Apoiar o processo de aquisição de materiais'), true);
+  assert.equal(redeDorSummary.includes('América Latina'), false);
+
+  // 2. Santa Casa institutional Mission/Vision intro
+  const santaCasaRaw =
+    'Somos uma instituição que tem a tradição e inovação como pilares. Negócio: Cuidar da pessoa. Missão: Desenvolver ações. Visão: Ser reconhecida.\n\nResponsabilidades e atribuições\nAtuar como suporte ao setor de Análise de Contas Médicas; Apoiar o processo de conferência.';
+  const santaCasaSummary = extractGupySummary(santaCasaRaw);
+  assert.ok(santaCasaSummary);
+  assert.equal(santaCasaSummary.startsWith('Atuar como suporte ao setor de Análise de Contas Médicas'), true);
+  assert.equal(santaCasaSummary.includes('Missão:'), false);
+
+  // 3. Rede Américas URL glued directly to Responsabilidades heading + inner "Atividades da Vaga:" label
+  const americasRaw =
+    'A Rede Américas é a segunda maior rede hospitalar do Brasil.🔗 Saiba mais: www.saudeamericas.com.brResponsabilidades e atribuiçõesAtividades da Vaga:&nbsp;&nbsp;Administrativas, arquivo e digitalização de documentos, atendimento a clientes.Requisitos e qualificações- Cursando Administração.Informações adicionaisBolsa estágio: R$ 955,00;Total Pass';
+  const americasSummary = extractGupySummary(americasRaw);
+  assert.ok(americasSummary);
+  assert.equal(americasSummary.startsWith('Administrativas, arquivo e digitalização'), true);
+  assert.equal(americasSummary.includes('segunda maior rede hospitalar'), false);
+
+  // 4. Braskem with no duties section falls back to Requisitos e qualificações (skipping company intro)
+  const braskemRaw =
+    'A Braskem é uma das maiores petroquímicas do mundo. 45 vagas em 7 cidades RS, BA, AL, SP e RJ\n\nRequisitos e qualificaçõesRequisitos:&nbsp;Ser maior de 18 anos;Ter disponibilidade para 8h diárias;';
+  const braskemSummary = extractGupySummary(braskemRaw);
+  assert.ok(braskemSummary);
+  assert.equal(braskemSummary.startsWith('Ser maior de 18 anos'), true);
+  assert.equal(braskemSummary.includes('maiores petroquímicas'), false);
+
+  // 5. Gupy detail page __NEXT_DATA__.props.pageProps.job skips company blurb in description
+  const detailPayload = {
+    props: {
+      pageProps: {
+        canonicalUrl: 'https://empresa.gupy.io/job/eyJqb2JJZCI6MTIzNDU2fQ==',
+        job: {
+          id: 123456,
+          name: 'Estágio em Administração',
+          description: '<p>A Empresa Exemplo é líder no setor desde 1990.</p>',
+          responsibilities: '<ul><li>Organizar planilhas financeiras;</li><li>Emitir relatórios mensais.</li></ul>',
+          prerequisites: '<ul><li>Cursando Administração a partir do 3º período.</li></ul>',
+          additionalInformation: '<p>Bolsa auxílio: R$ 1.200,00; Vale-Transporte; Horário: 08:00 às 14:00</p>',
+          addressCity: 'Salvador',
+          addressStateShortName: 'BA',
+          workplaceType: 'hybrid',
+          careerPage: { name: 'Oportunidades' },
+        },
+      },
+    },
+  };
+  const detailHtml = `<html><body><script id="__NEXT_DATA__" type="application/json">${JSON.stringify(detailPayload)}</script></body></html>`;
+  const detail = parseGupyDetailHtml(detailHtml, detailPayload.props.pageProps.canonicalUrl);
+  assert.equal(detail.company, 'Empresa');
+  assert.equal(detail.locationLabel, 'Salvador - BA');
+  assert.equal(detail.modality, 'hibrido');
+  assert.match(detail.summary ?? '', /^Organizar planilhas financeiras;/);
+  assert.equal(detail.summary?.includes('líder no setor'), false);
+  assert.match(detail.stipend ?? '', /1\.200,00/);
+  assert.match(detail.benefits ?? '', /Vale-Transporte/);
+  assert.equal(detail.schedule, '08:00 às 14:00');
+
+  // 6. Mid-sentence phrase "Como será seu dia a dia:" must NOT truncate responsibilities
+  const tecnoSpeedRaw =
+    'Quer dar o start na sua carreira aqui na TecnoSpeed?\n\nResponsabilidades e atribuições\n🚀 Como será seu dia a dia:Mergulhar na área: construir base teórica e prática em Consultoria Técnica, integração de sistemas e APIs.\n\nRequisitos e qualificações\nEstar cursando graduação em TI.';
+  const tecnoSpeedSummary = extractGupySummary(tecnoSpeedRaw);
+  assert.ok(tecnoSpeedSummary);
+  assert.equal(tecnoSpeedSummary.startsWith('Mergulhar na área:'), true);
 });

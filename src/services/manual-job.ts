@@ -8,6 +8,7 @@ import {
   normalizeEmpregareStipend,
   parseEmpregareDetailHtml,
 } from '../sources/empregare.js';
+import { parseGupyDetailHtml } from '../sources/gupy.js';
 import { fetchText } from '../sources/http.js';
 import { extractJobMetadataFromText } from './compensation.js';
 import { decorateMatchedJob } from './formatter.js';
@@ -825,6 +826,7 @@ interface ScrapedManualPage {
   benefits?: string;
   schedule?: string;
   description?: string;
+  summary?: string;
   requirements?: string;
   url?: string;
   externalId?: string;
@@ -865,6 +867,12 @@ function extractGenericJobPostingSalary(baseSalary: unknown): string | undefined
 export function parseGenericJobPageHtml(html: string, pageUrl: string): ScrapedManualPage {
   if (/empregare\.com/i.test(pageUrl)) {
     return parseEmpregareDetailHtml(html, pageUrl);
+  }
+  if (/gupy\.io/i.test(pageUrl)) {
+    const gupy = parseGupyDetailHtml(html, pageUrl);
+    if (gupy.title || gupy.description || gupy.summary) {
+      return gupy;
+    }
   }
 
   const $ = load(html);
@@ -1142,6 +1150,7 @@ export async function buildManualMatchedJobFromInput(params: {
     benefits,
     schedule,
     description,
+    summary: scrapedPage?.summary,
     requirements,
     url: finalApplyTarget,
   };
@@ -1161,7 +1170,10 @@ export async function buildManualMatchedJobFromInput(params: {
     },
     cfg.dispatch.template,
     cfg.dispatch.telegramLinkLabel,
-    { showMissingCompensation: cfg.dispatch.showMissingCompensation },
+    {
+      showMissingCompensation: cfg.dispatch.showMissingCompensation,
+      watermark: cfg.dispatch.watermark,
+    },
   );
 
   return {

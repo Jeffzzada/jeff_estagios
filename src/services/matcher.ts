@@ -383,7 +383,10 @@ function detectExplicitCatalogCategories(
 export function matchJob(
   job: ScrapedJob,
   search: SearchSettings,
-  dispatch: Pick<DispatchSettings, 'template' | 'telegramLinkLabel' | 'showMissingCompensation'>,
+  dispatch: Pick<
+    DispatchSettings,
+    'template' | 'telegramLinkLabel' | 'showMissingCompensation' | 'watermark'
+  >,
 ): MatchedJob | null {
   if (!isInternshipCompatible(job)) {
     return null;
@@ -530,6 +533,9 @@ export function matchJob(
     },
     dispatch.template,
     dispatch.telegramLinkLabel,
-    { showMissingCompensation: dispatch.showMissingCompensation },
+    {
+      showMissingCompensation: dispatch.showMissingCompensation,
+      watermark: dispatch.watermark,
+    },
   );
 }

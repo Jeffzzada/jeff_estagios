@@ -140,6 +140,7 @@ export interface DispatchSettings {
   manualKeywords?: string[];
   ocr?: ImageOcrSettings;
   telegramLinkLabel: string;
+  watermark?: string;
   template: string;
 }
 
@@ -235,6 +236,7 @@ export interface ScrapedJob {
   benefits?: string;
   schedule?: string;
   description?: string;
+  summary?: string;
   requirements?: string;
   displayCourses?: string[];
   url: string;

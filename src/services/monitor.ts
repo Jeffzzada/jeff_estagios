@@ -150,6 +150,10 @@ export class MonitorService {
           },
           config.dispatch.template,
           config.dispatch.telegramLinkLabel,
+          {
+            showMissingCompensation: config.dispatch.showMissingCompensation,
+            watermark: config.dispatch.watermark,
+          },
         );
 
     if (!matched) {
