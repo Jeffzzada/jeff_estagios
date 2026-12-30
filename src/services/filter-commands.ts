@@ -564,8 +564,7 @@ const PLATFORM_TOKENS: Record<string, JobSourceId> = {
   ielbahia: 'iel',
   empregare: 'empregare',
   adzuna: 'adzuna',
-  themuse: 'themuse',
-  muse: 'themuse',
+  jobicy: 'jobicy',
   email: 'email',
 };
 

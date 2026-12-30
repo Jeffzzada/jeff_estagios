@@ -94,7 +94,7 @@
               <option value="iel">IEL Bahia</option>
               <option value="empregare">Empregare</option>
               <option value="adzuna">Adzuna</option>
-              <option value="themuse">The Muse</option>
+              <option value="jobicy">Jobicy (Remoto)</option>
               <option value="linkedin">LinkedIn</option>
               <option value="email">Alertas E-mail</option>
             </select>
@@ -348,17 +348,17 @@
           </div>
 
           <label class="checkbox" style="margin-top: 12px;">
-            <input id="src-themuse-enabled" type="checkbox" />
-            <span><strong>The Muse API</strong> (<code>themuse.com/api/public/v2</code> — estágios remotos/internacionais)</span>
+            <input id="src-jobicy-enabled" type="checkbox" checked />
+            <span><strong>Jobicy API</strong> (<code>jobicy.com/api/v2/remote-jobs</code> — remota, grátis e sem chave)</span>
           </label>
           <div class="grid-2-tight">
             <label class="field">
-              <span>API Key (X-Muse-Api-Key)</span>
-              <input id="src-themuse-apikey" type="password" placeholder="Deixe vazio p/ manter" autocomplete="off" />
+              <span>Região (geo, ex.: brazil ou brazil,latam)</span>
+              <input id="src-jobicy-geo" type="text" value="brazil" />
             </label>
             <label class="checkbox" style="margin-top: 24px;">
-              <input id="src-themuse-remote-only" type="checkbox" checked />
-              <span>Somente Remoto / Brasil</span>
+              <input id="src-jobicy-internships-only" type="checkbox" checked />
+              <span>Somente estágios (Intern / Estágio)</span>
             </label>
           </div>
         </div>

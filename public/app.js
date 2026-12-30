@@ -858,15 +858,10 @@ function hydrateFormsOnce(state) {
       : 'ADZUNA_APP_KEY';
   }
   if ($('src-adzuna-where')) $('src-adzuna-where').value = s.sources.adzuna?.where || 'Salvador';
-  if ($('src-themuse-enabled')) $('src-themuse-enabled').checked = Boolean(s.sources.themuse?.enabled);
-  if ($('src-themuse-apikey')) {
-    $('src-themuse-apikey').value = '';
-    $('src-themuse-apikey').placeholder = s.sources.themuse?.hasApiKey
-      ? 'Chave salva (deixe vazio p/ manter)'
-      : 'X-Muse-Api-Key';
-  }
-  if ($('src-themuse-remote-only')) {
-    $('src-themuse-remote-only').checked = s.sources.themuse?.includeRemoteOnly !== false;
+  if ($('src-jobicy-enabled')) $('src-jobicy-enabled').checked = Boolean(s.sources.jobicy?.enabled ?? true);
+  if ($('src-jobicy-geo')) $('src-jobicy-geo').value = s.sources.jobicy?.geo || 'brazil';
+  if ($('src-jobicy-internships-only')) {
+    $('src-jobicy-internships-only').checked = s.sources.jobicy?.internshipsOnly !== false;
   }
 
   $('src-email-enabled').checked = Boolean(s.sources.email.enabled);
@@ -1205,10 +1200,10 @@ $('btn-save-sources').addEventListener('click', async () => {
             appKey: $('src-adzuna-appkey')?.value.trim() || undefined,
             where: $('src-adzuna-where')?.value.trim() || 'Salvador',
           },
-          themuse: {
-            enabled: $('src-themuse-enabled')?.checked ?? false,
-            apiKey: $('src-themuse-apikey')?.value.trim() || undefined,
-            includeRemoteOnly: $('src-themuse-remote-only')?.checked ?? true,
+          jobicy: {
+            enabled: $('src-jobicy-enabled')?.checked ?? true,
+            geo: $('src-jobicy-geo')?.value.trim() || 'brazil',
+            internshipsOnly: $('src-jobicy-internships-only')?.checked ?? true,
           },
           email: emailPayload,
         },
@@ -1216,7 +1211,6 @@ $('btn-save-sources').addEventListener('click', async () => {
     });
     $('src-email-pass').value = '';
     if ($('src-adzuna-appkey')) $('src-adzuna-appkey').value = '';
-    if ($('src-themuse-apikey')) $('src-themuse-apikey').value = '';
     showToast('Fontes e agendamento salvos!');
   } catch (err) {
     showToast(err.message);

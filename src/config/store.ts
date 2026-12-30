@@ -83,11 +83,11 @@ export function buildDefaultConfig(env: NodeJS.ProcessEnv = process.env): AppCon
           where: (env.ADZUNA_WHERE ?? 'Salvador').trim() || 'Salvador',
           maxPages: 2,
         },
-        themuse: {
-          enabled: Boolean(env.THE_MUSE_API_KEY),
-          apiKey: (env.THE_MUSE_API_KEY ?? '').trim(),
-          maxPages: 2,
-          includeRemoteOnly: true,
+        jobicy: {
+          enabled: true,
+          geo: 'brazil',
+          maxCount: 50,
+          internshipsOnly: true,
         },
         email: {
           enabled: Boolean(env.IMAP_HOST && env.IMAP_USER && env.IMAP_PASSWORD),
@@ -213,14 +213,14 @@ function mergeConfig(base: AppConfig, incoming?: Partial<AppConfig>): AppConfig 
           }),
           ...incoming.search?.sources?.adzuna,
         },
-        themuse: {
-          ...(base.search.sources.themuse ?? {
-            enabled: false,
-            apiKey: '',
-            maxPages: 2,
-            includeRemoteOnly: true,
+        jobicy: {
+          ...(base.search.sources.jobicy ?? {
+            enabled: true,
+            geo: 'brazil',
+            maxCount: 50,
+            internshipsOnly: true,
           }),
-          ...incoming.search?.sources?.themuse,
+          ...incoming.search?.sources?.jobicy,
         },
         email: { ...base.search.sources.email, ...incoming.search?.sources?.email },
       },

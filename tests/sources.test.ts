@@ -18,13 +18,13 @@ import {
   resolveGupyCompanyName,
 } from '../src/sources/gupy.js';
 import { mapIelJob } from '../src/sources/iel.js';
+import { mapJobicyJob } from '../src/sources/jobicy.js';
 import { parseLinkedInSearchCards } from '../src/sources/linkedin.js';
 import {
   detectSuperEstagiosModality,
   parseSuperEstagiosCards,
   parseSuperEstagiosDetail,
 } from '../src/sources/superestagios.js';
-import { mapTheMuseJob } from '../src/sources/themuse.js';
 
 test('parseGupyNextData extracts jobs and pagination from SSR HTML', () => {
   const payload = {
@@ -587,7 +587,7 @@ test('extractJobsFromEmailText decodes Outlook-forwarded base64 MIME LinkedIn al
   assert.equal(jobs[0].url, 'https://www.linkedin.com/jobs/view/4504937983');
 });
 
-test('mapAdzunaJob and mapTheMuseJob map API payloads cleanly and filter stale/foreign items', () => {
+test('mapAdzunaJob and mapJobicyJob map API payloads cleanly and filter non-intern/stale items', () => {
   const now = Date.parse('2026-12-29T12:00:00Z');
 
   const adz = mapAdzunaJob(
@@ -628,33 +628,36 @@ test('mapAdzunaJob and mapTheMuseJob map API payloads cleanly and filter stale/f
     null,
   );
 
-  const museRemote = mapTheMuseJob(
+  const jobicyIntern = mapJobicyJob(
     {
-      id: 4242,
-      name: 'Software Engineering Intern',
-      contents: '<p>Remote internship building APIs.</p>',
-      publication_date: '2026-12-22T09:00:00Z',
-      company: { name: 'Global Tech' },
-      locations: [{ name: 'Flexible / Remote' }],
-      refs: { landing_page: 'https://www.themuse.com/jobs/globaltech/software-intern' },
+      id: 7788,
+      jobTitle: 'Events & Community Intern (Brazil)',
+      companyName: 'Global Remote Co',
+      jobGeo: 'Brazil',
+      jobType: ['Internship'],
+      jobDescription: '<p>Remote internship supporting community events.</p>',
+      url: 'https://jobicy.com/jobs/7788-events-community-intern-brazil',
+      pubDate: '2026-12-22T09:00:00Z',
     },
-    { includeRemoteOnly: true, nowMs: now },
+    { internshipsOnly: true, nowMs: now },
   );
-  assert.ok(museRemote);
-  assert.equal(museRemote.source, 'themuse');
-  assert.equal(museRemote.modality, 'remoto');
-  assert.equal(museRemote.locationLabel, 'Remoto');
+  assert.ok(jobicyIntern);
+  assert.equal(jobicyIntern.source, 'jobicy');
+  assert.equal(jobicyIntern.sourceLabel, 'Jobicy');
+  assert.equal(jobicyIntern.modality, 'remoto');
+  assert.equal(jobicyIntern.locationLabel, 'Remoto (Brazil)'.replace('Brazil', 'Brasil'));
 
-  const museUsOnsite = mapTheMuseJob(
+  const jobicySenior = mapJobicyJob(
     {
-      id: 4243,
-      name: 'Marketing Intern',
-      publication_date: '2026-12-22T09:00:00Z',
-      company: { name: 'US Corp' },
-      locations: [{ name: 'New York, NY' }],
-      refs: { landing_page: 'https://www.themuse.com/jobs/uscorp/mkt-intern' },
+      id: 7789,
+      jobTitle: 'Sr. Product Engineer, Internal Tools - LATAM',
+      companyName: 'Tech Co',
+      jobGeo: 'LATAM',
+      jobType: ['Full-Time'],
+      url: 'https://jobicy.com/jobs/7789-sr-engineer',
+      pubDate: '2026-12-22T09:00:00Z',
     },
-    { includeRemoteOnly: true, nowMs: now },
+    { internshipsOnly: true, nowMs: now },
   );
-  assert.equal(museUsOnsite, null);
+  assert.equal(jobicySenior, null, 'Word "Internal" must NOT pass whole-word intern filter');
 });

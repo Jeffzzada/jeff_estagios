@@ -7,7 +7,7 @@ export type JobSourceId =
   | 'iel'
   | 'empregare'
   | 'adzuna'
-  | 'themuse'
+  | 'jobicy'
   | 'email'
   | 'monitor'
   | 'manual';
@@ -69,11 +69,11 @@ export interface AdzunaSourceSettings {
   maxPages: number;
 }
 
-export interface TheMuseSourceSettings {
+export interface JobicySourceSettings {
   enabled: boolean;
-  apiKey: string;
-  maxPages: number;
-  includeRemoteOnly: boolean;
+  geo: string;
+  maxCount: number;
+  internshipsOnly: boolean;
 }
 
 export interface EmailAlertsSettings {
@@ -96,7 +96,7 @@ export interface JobSourcesSettings {
   iel: IelSourceSettings;
   empregare?: EmpregareSourceSettings;
   adzuna?: AdzunaSourceSettings;
-  themuse?: TheMuseSourceSettings;
+  jobicy?: JobicySourceSettings;
   email: EmailAlertsSettings;
 }
 

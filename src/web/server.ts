@@ -276,7 +276,7 @@ export class WebDashboardServer {
   private sanitizeConfigForClient(rawConfig: AppConfig) {
     const email = rawConfig.search.sources.email;
     const adzuna = rawConfig.search.sources.adzuna;
-    const themuse = rawConfig.search.sources.themuse;
+    const jobicy = rawConfig.search.sources.jobicy;
     const ocr = rawConfig.dispatch.ocr;
     return {
       ...rawConfig,
@@ -293,12 +293,11 @@ export class WebDashboardServer {
             where: adzuna?.where || 'Salvador',
             maxPages: adzuna?.maxPages || 2,
           },
-          themuse: {
-            enabled: Boolean(themuse?.enabled),
-            apiKey: '',
-            hasApiKey: Boolean(themuse?.apiKey || process.env.THE_MUSE_API_KEY),
-            maxPages: themuse?.maxPages || 2,
-            includeRemoteOnly: themuse?.includeRemoteOnly !== false,
+          jobicy: {
+            enabled: Boolean(jobicy?.enabled ?? true),
+            geo: jobicy?.geo || 'brazil',
+            maxCount: jobicy?.maxCount || 50,
+            internshipsOnly: jobicy?.internshipsOnly !== false,
           },
           email: {
             ...email,
@@ -785,25 +784,25 @@ export class WebDashboardServer {
                   Math.min(5, Number(body.sources?.adzuna?.maxPages ?? current.sources.adzuna?.maxPages) || 2),
                 ),
               },
-              themuse: {
-                ...(current.sources.themuse ?? {
-                  enabled: false,
-                  apiKey: '',
-                  maxPages: 2,
-                  includeRemoteOnly: true,
+              jobicy: {
+                ...(current.sources.jobicy ?? {
+                  enabled: true,
+                  geo: 'brazil',
+                  maxCount: 50,
+                  internshipsOnly: true,
                 }),
-                enabled: Boolean(body.sources?.themuse?.enabled ?? current.sources.themuse?.enabled ?? false),
-                apiKey:
-                  typeof body.sources?.themuse?.apiKey === 'string' && body.sources.themuse.apiKey.trim()
-                    ? body.sources.themuse.apiKey.trim()
-                    : current.sources.themuse?.apiKey ?? '',
-                includeRemoteOnly:
-                  body.sources?.themuse?.includeRemoteOnly !== undefined
-                    ? Boolean(body.sources.themuse.includeRemoteOnly)
-                    : current.sources.themuse?.includeRemoteOnly !== false,
-                maxPages: Math.max(
-                  1,
-                  Math.min(5, Number(body.sources?.themuse?.maxPages ?? current.sources.themuse?.maxPages) || 2),
+                enabled: Boolean(body.sources?.jobicy?.enabled ?? current.sources.jobicy?.enabled ?? true),
+                geo:
+                  body.sources?.jobicy?.geo !== undefined
+                    ? String(body.sources.jobicy.geo).trim().toLowerCase() || 'brazil'
+                    : current.sources.jobicy?.geo || 'brazil',
+                internshipsOnly:
+                  body.sources?.jobicy?.internshipsOnly !== undefined
+                    ? Boolean(body.sources.jobicy.internshipsOnly)
+                    : current.sources.jobicy?.internshipsOnly !== false,
+                maxCount: Math.max(
+                  10,
+                  Math.min(100, Number(body.sources?.jobicy?.maxCount ?? current.sources.jobicy?.maxCount) || 50),
                 ),
               },
               email: {

@@ -14,10 +14,10 @@ import { scanEmpregare } from '../sources/empregare.js';
 import { parseGupyDetailHtml, scanGupy } from '../sources/gupy.js';
 import { fetchText } from '../sources/http.js';
 import { scanIel } from '../sources/iel.js';
+import { scanJobicy } from '../sources/jobicy.js';
 import { scanLinkedIn } from '../sources/linkedin.js';
 import { scanNube } from '../sources/nube.js';
 import { scanSuperEstagios } from '../sources/superestagios.js';
-import { scanTheMuse } from '../sources/themuse.js';
 import { SendingPausedError, type JobDispatcher } from './dispatcher.js';
 import { matchJob } from './matcher.js';
 import { emitRuntimeLog } from './runtime-monitor.js';
@@ -57,7 +57,7 @@ export interface SourceRunners {
   iel: (search: SearchSettings) => Promise<ScrapedJob[]>;
   empregare: (search: SearchSettings, isSeen: (id: string) => boolean) => Promise<ScrapedJob[]>;
   adzuna: (search: SearchSettings) => Promise<ScrapedJob[]>;
-  themuse: (search: SearchSettings) => Promise<ScrapedJob[]>;
+  jobicy: (search: SearchSettings) => Promise<ScrapedJob[]>;
   email: (search: SearchSettings) => Promise<ScrapedJob[]>;
 }
 
@@ -70,7 +70,7 @@ const DEFAULT_RUNNERS: SourceRunners = {
   iel: scanIel,
   empregare: scanEmpregare,
   adzuna: scanAdzuna,
-  themuse: scanTheMuse,
+  jobicy: scanJobicy,
   email: scanEmailAlerts,
 };
 
@@ -283,10 +283,10 @@ export class JobScannerService {
         run: async () => ({ jobs: await this.runners.adzuna(effectiveSearch) }),
       },
       {
-        id: 'themuse',
-        label: 'The Muse',
-        enabled: effectiveSearch.sources.themuse?.enabled ?? false,
-        run: async () => ({ jobs: await this.runners.themuse(effectiveSearch) }),
+        id: 'jobicy',
+        label: 'Jobicy',
+        enabled: effectiveSearch.sources.jobicy?.enabled ?? true,
+        run: async () => ({ jobs: await this.runners.jobicy(effectiveSearch) }),
       },
       {
         id: 'email',

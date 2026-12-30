@@ -168,7 +168,7 @@ test('JobScannerService handles dryRun, baselineOnly, dispatch cap, deduplicatio
       iel: async () => [],
       empregare: async () => [],
       adzuna: async () => [],
-      themuse: async () => [],
+      jobicy: async () => [],
       email: async () => [],
     });
 
@@ -270,7 +270,7 @@ test('WebDashboardServer API serves state, updates RMS/courses config, and runs 
       iel: async () => [],
       empregare: async () => [],
       adzuna: async () => [],
-      themuse: async () => [],
+      jobicy: async () => [],
       email: async () => [],
     });
 
@@ -485,7 +485,7 @@ test('runFilteredBatchSend and /api/search/dispatch-batch send only jobs for sel
       iel: async () => [],
       empregare: async () => [],
       adzuna: async () => [],
-      themuse: async () => [],
+      jobicy: async () => [],
       email: async () => [],
     });
 
@@ -817,7 +817,7 @@ test('!mandar sends only requested courses to WhatsApp and !parar stops/aborts s
       iel: async () => [],
       empregare: async () => [],
       adzuna: async () => [],
-      themuse: async () => [],
+      jobicy: async () => [],
       email: async () => [],
     });
 
