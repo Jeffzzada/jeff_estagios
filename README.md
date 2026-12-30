@@ -12,6 +12,8 @@ Bot automatizado em **Node.js + TypeScript** para buscar, filtrar e monitorar va
 - **Super Estágios** (`superestagios.com.br`): coleta listagem e detalhes com suporte a nível superior, bolsa, benefícios, horário e detecção segura de modalidade.
 - **IEL Bahia** (`ielbahia.com.br`): API JSON pública (`getVagas.php`) com nomes limpos dos cursos elegíveis, bolsa, benefícios e horário.
 - **Empregare** (`empregare.com`): API/listagem pública e leitura detalhada de páginas (`JobPosting` JSON-LD / HTML).
+- **Adzuna API** (`api.adzuna.com/v1/api/jobs/br`): API oficial gratuita (requer `ADZUNA_APP_ID` e `ADZUNA_APP_KEY` em [developer.adzuna.com](https://developer.adzuna.com/)); busca em Salvador + remoto opcional, extrai faixa salarial em `R$` e descarta anúncios com mais de 90 dias.
+- **Jobicy API** (`jobicy.com/api/v2/remote-jobs`): API pública **gratuita e sem chave** focada em vagas **remotas** (`geo=brazil` por padrão, configurável para `brazil,latam`), com filtro estrito para estágios (`intern`/`internship`/`estágio`) e descarte de vagas vencidas ou com mais de 90 dias.
 - **LinkedIn** (`jobs-guest`): consulta pública com pausa automática em caso de `429`/`authwall`.
 - **Alertas de E-mail (IMAP)**: ideal para receber alertas do LinkedIn/CIEE/Gupy/Nube sem bloqueios de IP (ex.: regra de encaminhamento do Outlook para Gmail com Senha de App). Decodifica **MIME `multipart/*`, `base64` e `quoted-printable`**, lê título/empresa/localização por cartão nos digests multi-vaga do LinkedIn, limpa parâmetros de rastreamento, remove o cabeçalho `ENC:` e o rodapé pessoal do destinatário, e usa janela de 72h.
 - **Monitor de Canais/Grupos**: Telegram Userbot (`teleproto`) + grupos do WhatsApp (`@whiskeysockets/baileys`) com filtro automático pelos cursos e cidades ativos.
@@ -21,11 +23,14 @@ Bot automatizado em **Node.js + TypeScript** para buscar, filtrar e monitorar va
 ## Funcionalidades Principais
 
 - **Correlação rigorosa de cursos:** prioriza listas explícitas de cursos (`Cursos:`, `Requisitos:`, `Curso elegível:`), ignora seções de *Diferenciais/Desejável*, diferencia vagas exclusivamente técnicas/nível médio de nível superior e evita falsos positivos (ex.: `"Conhecimento em Informática"` ou siglas curtas como `TI`/`ADM`).
-- **Template, marca d'água e motivo do envio:**
-  - Variáveis disponíveis: `{{titulo}}`, `{{cursos}}`, `{{empresa}}`, `{{local}}`, `{{modalidade}}`, `{{bolsa}}`, `{{beneficios}}`, `{{horario}}`, `{{resumo}}`, `{{motivo}}`, `{{fonte}}`, `{{link}}`.
+- **Template, identificador curto, marca d'água e motivo do envio:**
+  - Variáveis disponíveis: `{{id}}`, `{{titulo}}`, `{{cursos}}`, `{{empresa}}`, `{{local}}`, `{{modalidade}}`, `{{bolsa}}`, `{{beneficios}}`, `{{horario}}`, `{{resumo}}`, `{{motivo}}`, `{{fonte}}`, `{{link}}`.
+  - **Identificador curto (`#V001`, `#V002`...):** adicionado automaticamente em toda vaga enviada (`showJobId: true`) e exibido no **Histórico**, facilitando editar e remover vagas pelos comandos.
   - **Marca d'água/rodapé configurável** aplicada automaticamente a toda vaga enviada (sem duplicar se o link já estiver no template).
-  - **Motivo do envio (`matchReason`):** salvo automaticamente no histórico com cidade/modalidade e o termo exato que gerou o match, exibido e editável no Painel Web (**✏️ Motivo**) e opcionalmente incluído na mensagem dos grupos (`showMatchReason`).
-- **Remoção de vaga enviada:** apaga a mensagem nos grupos (WhatsApp/Telegram) onde há `messageId` salvo e remove do histórico/resumos, mantendo a vaga no cache dedup para não ser reenviada. Disponível via `!apagar`, `/apagar` e botão **🗑️ Remover** no painel.
+  - **Motivo do envio (`matchReason`):** salvo automaticamente no histórico com cidade/modalidade e o termo exato que gerou o match, exibido e editável no Painel Web (**🎯 Motivo**) e opcionalmente incluído na mensagem dos grupos (`showMatchReason`).
+- **Edição e remoção de vaga enviada:**
+  - **Editar:** edita a mensagem nos grupos (WhatsApp via Baileys `edit: key` e Telegram via `editMessageText`) e atualiza o histórico. Disponível via `!editar #V001 <texto>`, `/editar #V001 <texto>` e botão **✏️ Editar** no painel.
+  - **Remover:** apaga a mensagem nos grupos (WhatsApp/Telegram) onde há `messageId` salvo e remove do histórico/resumos, mantendo a vaga no cache dedup para não ser reenviada. Disponível via `!apagar #V001`, `/apagar #V001` e botão **🗑️ Remover** no painel.
 - **Vagas manuais (`!addvaga` / `/addvaga`) e leitura retroativa:**
   - Lê links dedicados (Empregare, Gupy via `__NEXT_DATA__.props.pageProps.job`, LinkedIn ou páginas Schema.org `JobPosting`).
   - Extrai contatos (e-mail/assunto e WhatsApp) de posts em texto.
@@ -56,7 +61,8 @@ No WhatsApp use `!` ou `/` (no Telegram use `/`):
 | `!mandar <cursos>` | Envia **somente no WhatsApp** os cursos pedidos (ex.: `!mandar ads, farmacia`) |
 | `!enviar <curso/fonte>` | Dispara vagas filtradas em todos os canais ativos |
 | `!resumo [diario\|semanal\|mensal]` | Gera/exibe resumo de vagas enviadas (automáticas + manuais) |
-| `!apagar [ultima\|termo]` | Remove vaga enviada dos grupos e do histórico (mantém no dedup) |
+| `!editar #V001 <texto>` | Edita vaga já enviada nos grupos e no histórico (aceita `ultima`) |
+| `!apagar [#V001\|ultima\|termo]` | Remove vaga enviada dos grupos e do histórico (mantém no dedup) |
 | `!lerhistorico` | Puxa mensagens antigas do grupo no WhatsApp para os resumos |
 | `!cursos` / `/editarcursos` | Lista ou edita cursos ativos (`/curso add`, `/cursos del`, `/curso somente`) |
 | `!cidade ...` / `/editarcidades` | Ajusta cidades da RMS, `!remoto on\|off` e `!hibrido on\|off` |
@@ -75,6 +81,7 @@ Consulte [`.env.example`](.env.example) para todas as chaves:
 - **Telegram Userbot (monitor):** `TELEGRAM_API_ID`, `TELEGRAM_API_HASH`, `TELEGRAM_SESSION_STRING`
 - **Alertas IMAP:** `IMAP_HOST`, `IMAP_PORT` (`993`), `IMAP_USER`, `IMAP_PASSWORD`
 - **OCR de imagens (`!addvaga`):** `GEMINI_API_KEY`, `GEMINI_OCR_MODEL` (padrão `gemini-2.5-flash`), `OCR_SPACE_API_KEY`
+- **APIs de vagas (Adzuna / Jobicy):** `ADZUNA_APP_ID`, `ADZUNA_APP_KEY`, `ADZUNA_COUNTRY` (padrão `br`), `ADZUNA_WHERE` (padrão `Salvador`) — a **Jobicy** é gratuita e não precisa de chave no `.env`
 
 > Os dados em runtime (`data/db.json`, sessão do WhatsApp e `.env`) ficam fora do Git. As senhas de IMAP/OCR e o token do painel são mascarados nas respostas da API.
 

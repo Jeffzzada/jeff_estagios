@@ -156,32 +156,72 @@ function renderSearchTab(state) {
   if (last) {
     $('kpi-last-scan').textContent = `${last.totalNew} novas / ${last.totalMatched} compat.`;
     $('kpi-last-scan-sub').textContent = `${formatDateTime(last.finishedAt)} • ${last.totalDispatched} enviadas`;
-    renderSourcesSummary(last);
+    renderSourcesSummary(last, state.config?.search?.sources);
   } else {
     $('kpi-last-scan').textContent = '—';
     $('kpi-last-scan-sub').textContent = 'Nenhuma varredura realizada ainda';
   }
 }
 
-function renderSourcesSummary(summary) {
+const KNOWN_SCAN_SOURCES = [
+  { id: 'gupy', label: 'Gupy' },
+  { id: 'ciee', label: 'CIEE' },
+  { id: 'nube', label: 'Nube' },
+  { id: 'linkedin', label: 'LinkedIn' },
+  { id: 'superestagios', label: 'Super Estágios' },
+  { id: 'iel', label: 'IEL Bahia' },
+  { id: 'empregare', label: 'Empregare' },
+  { id: 'adzuna', label: 'Adzuna' },
+  { id: 'jobicy', label: 'Jobicy' },
+  { id: 'email', label: 'Alertas E-mail' },
+];
+
+function renderSourcesSummary(summary, sourcesConfig) {
   const box = $('scan-sources-summary');
-  if (!summary?.sources?.length) {
-    box.innerHTML = '';
-    return;
+  const byId = new Map((summary?.sources || []).map((s) => [s.source, s]));
+  const rows = KNOWN_SCAN_SOURCES.map((meta) => {
+    const existing = byId.get(meta.id);
+    if (existing) {
+      byId.delete(meta.id);
+      return existing;
+    }
+    const enabled = Boolean(sourcesConfig?.[meta.id]?.enabled);
+    return {
+      source: meta.id,
+      sourceLabel: meta.label,
+      enabled,
+      pending: true,
+      fetchedCount: 0,
+      matchedCount: 0,
+      newCount: 0,
+      dispatchedCount: 0,
+      durationMs: 0,
+    };
+  });
+  for (const extra of byId.values()) {
+    rows.push(extra);
   }
-  box.innerHTML = summary.sources
+
+  box.innerHTML = rows
     .map((s) => {
       const badge = !s.enabled
         ? '<span class="badge badge-muted">Desativada</span>'
-        : s.error
-          ? `<span class="badge" style="background:rgba(245,158,11,.15);color:#fbbf24;">Aviso</span>`
-          : '<span class="badge badge-new">OK</span>';
+        : s.pending
+          ? '<span class="badge" style="background:rgba(56,189,248,.15);color:#38bdf8;">Aguardando</span>'
+          : s.error
+            ? `<span class="badge" style="background:rgba(245,158,11,.15);color:#fbbf24;">Aviso</span>`
+            : '<span class="badge badge-new">OK</span>';
+      const detail = s.pending
+        ? s.enabled
+          ? 'Ativada — será incluída na próxima varredura.'
+          : 'Configure/ative na aba Fontes & Agendamento.'
+        : `Lidas: ${s.fetchedCount} • Compatíveis: ${s.matchedCount} • Novas: ${s.newCount} • Enviadas: ${s.dispatchedCount} • ${s.durationMs}ms`;
       return `
         <div class="list-item">
           <div class="list-item-main">
             <div class="list-item-title">${esc(s.sourceLabel)} ${badge}</div>
             <div class="list-item-sub">
-              Lidas: ${s.fetchedCount} • Compatíveis: ${s.matchedCount} • Novas: ${s.newCount} • Enviadas: ${s.dispatchedCount} • ${s.durationMs}ms
+              ${detail}
               ${s.error ? `<br/>⚠️ ${esc(s.error)}` : ''}
             </div>
           </div>
@@ -958,7 +998,7 @@ $('btn-scan-preview').addEventListener('click', async () => {
     previewNewKeys = new Set(res.newJobKeys || []);
     syncPreviewCourseOptions();
     renderPreviewJobs();
-    renderSourcesSummary(res.summary);
+    renderSourcesSummary(res.summary, currentState?.config?.search?.sources);
     showToast(`Prévia pronta: ${res.summary.totalMatched} vagas compatíveis (${res.summary.totalNew} novas).`);
   } catch (err) {
     showToast(err.message);
