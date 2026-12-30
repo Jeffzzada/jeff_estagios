@@ -93,6 +93,8 @@
               <option value="superestagios">Super Estágios</option>
               <option value="iel">IEL Bahia</option>
               <option value="empregare">Empregare</option>
+              <option value="adzuna">Adzuna</option>
+              <option value="themuse">The Muse</option>
               <option value="linkedin">LinkedIn</option>
               <option value="email">Alertas E-mail</option>
             </select>
@@ -323,6 +325,40 @@
             <label class="checkbox" style="margin-top: 24px;">
               <input id="src-empregare-details" type="checkbox" checked />
               <span>Ler detalhes/requisitos/benefícios das novas</span>
+            </label>
+          </div>
+
+          <label class="checkbox" style="margin-top: 12px;">
+            <input id="src-adzuna-enabled" type="checkbox" />
+            <span><strong>Adzuna API</strong> (<code>api.adzuna.com</code> — grátis em developer.adzuna.com)</span>
+          </label>
+          <div class="grid-3-tight">
+            <label class="field">
+              <span>App ID</span>
+              <input id="src-adzuna-appid" type="text" placeholder="ADZUNA_APP_ID" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>App Key</span>
+              <input id="src-adzuna-appkey" type="password" placeholder="Deixe vazio p/ manter" autocomplete="off" />
+            </label>
+            <label class="field">
+              <span>Cidade / Local</span>
+              <input id="src-adzuna-where" type="text" value="Salvador" />
+            </label>
+          </div>
+
+          <label class="checkbox" style="margin-top: 12px;">
+            <input id="src-themuse-enabled" type="checkbox" />
+            <span><strong>The Muse API</strong> (<code>themuse.com/api/public/v2</code> — estágios remotos/internacionais)</span>
+          </label>
+          <div class="grid-2-tight">
+            <label class="field">
+              <span>API Key (X-Muse-Api-Key)</span>
+              <input id="src-themuse-apikey" type="password" placeholder="Deixe vazio p/ manter" autocomplete="off" />
+            </label>
+            <label class="checkbox" style="margin-top: 24px;">
+              <input id="src-themuse-remote-only" type="checkbox" checked />
+              <span>Somente Remoto / Brasil</span>
             </label>
           </div>
         </div>
@@ -684,7 +720,7 @@
       <div class="grid-2">
         <div class="card">
           <h2>Template &amp; Regras de Disparo</h2>
-          <p class="hint">Variáveis: <code>{{titulo}}</code>, <code>{{cursos}}</code>, <code>{{empresa}}</code>, <code>{{local}}</code>, <code>{{modalidade}}</code>, <code>{{bolsa}}</code>, <code>{{beneficios}}</code>, <code>{{horario}}</code>, <code>{{resumo}}</code>, <code>{{motivo}}</code>, <code>{{fonte}}</code>, <code>{{link}}</code>.</p>
+          <p class="hint">Variáveis: <code>{{id}}</code>, <code>{{titulo}}</code>, <code>{{cursos}}</code>, <code>{{empresa}}</code>, <code>{{local}}</code>, <code>{{modalidade}}</code>, <code>{{bolsa}}</code>, <code>{{beneficios}}</code>, <code>{{horario}}</code>, <code>{{resumo}}</code>, <code>{{motivo}}</code>, <code>{{fonte}}</code>, <code>{{link}}</code>.</p>
 
           <label class="field">
             <span>Template da mensagem</span>
@@ -725,6 +761,11 @@
           <label class="checkbox">
             <input id="disp-show-missing-bolsa" type="checkbox" checked />
             <span>Exibir "Não informada na vaga" quando a empresa não divulgar a bolsa</span>
+          </label>
+
+          <label class="checkbox">
+            <input id="disp-show-job-id" type="checkbox" checked />
+            <span>Exibir identificador curto (<code>#V001</code>) em toda vaga enviada (facilita <code>!editar</code> e <code>!apagar</code>)</span>
           </label>
 
           <label class="checkbox">
@@ -885,6 +926,26 @@
       </div>
     </section>
   </main>
+
+  <div id="edit-job-modal" class="hidden" style="position:fixed;inset:0;background:rgba(2,6,23,.82);z-index:1900;display:flex;align-items:center;justify-content:center;padding:20px;">
+    <div class="card" style="max-width:640px;width:100%;">
+      <h2 id="edit-job-title">✏️ Editar Mensagem Enviada</h2>
+      <p class="hint">Edita o texto nos grupos do WhatsApp/Telegram (onde o ID da mensagem foi salvo) e atualiza o Histórico.</p>
+      <input id="edit-job-id" type="hidden" />
+      <label class="field">
+        <span>Texto da vaga (formato WhatsApp)</span>
+        <textarea id="edit-job-text" rows="10"></textarea>
+      </label>
+      <label class="field">
+        <span>Motivo / observação (opcional)</span>
+        <input id="edit-job-reason" type="text" placeholder="Motivo do envio..." />
+      </label>
+      <div class="actions" style="justify-content:flex-end;">
+        <button id="btn-edit-job-cancel" class="btn btn-secondary" type="button">Cancelar</button>
+        <button id="btn-edit-job-save" class="btn btn-primary" type="button">💾 Salvar &amp; Editar nos Grupos</button>
+      </div>
+    </div>
+  </div>
 
   <div id="auth-overlay" class="hidden" style="position:fixed;inset:0;background:rgba(2,6,23,.92);z-index:2000;display:flex;align-items:center;justify-content:center;padding:20px;">
     <div class="card" style="max-width:400px;width:100%;">

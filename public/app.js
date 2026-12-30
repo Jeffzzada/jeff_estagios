@@ -732,7 +732,7 @@ function renderHistoryTab(state) {
       return `
         <div class="list-item">
           <div class="list-item-main">
-            <div class="list-item-title">${esc(h.title)} <span class="badge">${esc(h.sourceLabel)}</span></div>
+            <div class="list-item-title">${h.shortId ? `<span class="badge" style="background:#0f766e;color:#fff;">#${esc(h.shortId)}</span> ` : ''}${esc(h.title)} <span class="badge">${esc(h.sourceLabel)}</span></div>
             <div class="list-item-sub">
               ${formatDateTime(h.createdAt)} • Cursos: ${esc((h.matchedCourses || []).join(', '))}<br/>
               ${esc(h.locationLabel)} • Envios: ${ok}/${tot}<br/>
@@ -741,13 +741,26 @@ function renderHistoryTab(state) {
             </div>
           </div>
           <div class="list-item-actions" style="display:flex;flex-direction:column;gap:6px;">
-            <button class="btn btn-secondary btn-sm btn-edit-reason" data-id="${esc(h.id)}" data-reason="${esc(h.matchReason || '')}" type="button">✏️ Motivo</button>
+            <button class="btn btn-primary btn-sm btn-edit-job" data-id="${esc(h.id)}" type="button">✏️ Editar</button>
+            <button class="btn btn-secondary btn-sm btn-edit-reason" data-id="${esc(h.id)}" data-reason="${esc(h.matchReason || '')}" type="button">🎯 Motivo</button>
             <button class="btn btn-danger btn-sm btn-remove-history" data-id="${esc(h.id)}" data-title="${esc(h.title)}" type="button">🗑️ Remover</button>
           </div>
         </div>
       `;
     })
     .join('');
+
+  list.querySelectorAll('.btn-edit-job').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      const item = items.find((x) => x.id === btn.dataset.id);
+      if (!item) return;
+      $('edit-job-id').value = item.id;
+      $('edit-job-title').textContent = `✏️ Editar ${item.shortId ? `#${item.shortId} — ` : ''}${item.title}`;
+      $('edit-job-text').value = item.whatsappText || '';
+      $('edit-job-reason').value = item.matchReason || '';
+      $('edit-job-modal').classList.remove('hidden');
+    });
+  });
 
   list.querySelectorAll('.btn-edit-reason').forEach((btn) => {
     btn.addEventListener('click', async () => {
@@ -836,6 +849,25 @@ function hydrateFormsOnce(state) {
   if ($('src-empregare-enabled')) $('src-empregare-enabled').checked = Boolean(s.sources.empregare?.enabled ?? true);
   if ($('src-empregare-pages')) $('src-empregare-pages').value = s.sources.empregare?.maxPages ?? 3;
   if ($('src-empregare-details')) $('src-empregare-details').checked = Boolean(s.sources.empregare?.fetchDetails ?? true);
+  if ($('src-adzuna-enabled')) $('src-adzuna-enabled').checked = Boolean(s.sources.adzuna?.enabled);
+  if ($('src-adzuna-appid')) $('src-adzuna-appid').value = s.sources.adzuna?.appId || '';
+  if ($('src-adzuna-appkey')) {
+    $('src-adzuna-appkey').value = '';
+    $('src-adzuna-appkey').placeholder = s.sources.adzuna?.hasAppKey
+      ? 'Chave salva (deixe vazio p/ manter)'
+      : 'ADZUNA_APP_KEY';
+  }
+  if ($('src-adzuna-where')) $('src-adzuna-where').value = s.sources.adzuna?.where || 'Salvador';
+  if ($('src-themuse-enabled')) $('src-themuse-enabled').checked = Boolean(s.sources.themuse?.enabled);
+  if ($('src-themuse-apikey')) {
+    $('src-themuse-apikey').value = '';
+    $('src-themuse-apikey').placeholder = s.sources.themuse?.hasApiKey
+      ? 'Chave salva (deixe vazio p/ manter)'
+      : 'X-Muse-Api-Key';
+  }
+  if ($('src-themuse-remote-only')) {
+    $('src-themuse-remote-only').checked = s.sources.themuse?.includeRemoteOnly !== false;
+  }
 
   $('src-email-enabled').checked = Boolean(s.sources.email.enabled);
   $('src-email-host').value = s.sources.email.host || '';
@@ -867,6 +899,7 @@ function hydrateFormsOnce(state) {
   $('disp-max-cycle').value = d.maxJobsPerCycle ?? 15;
   $('disp-tg-label').value = d.telegramLinkLabel || '';
   $('disp-show-missing-bolsa').checked = d.showMissingCompensation !== false;
+  if ($('disp-show-job-id')) $('disp-show-job-id').checked = d.showJobId !== false;
   if ($('disp-show-match-reason')) $('disp-show-match-reason').checked = Boolean(d.showMatchReason);
   $('disp-sending-paused').checked = Boolean(d.sendingPaused);
   if ($('disp-manual-keywords')) {
@@ -1166,11 +1199,24 @@ $('btn-save-sources').addEventListener('click', async () => {
             maxPages: Number($('src-empregare-pages')?.value) || 3,
             fetchDetails: $('src-empregare-details')?.checked ?? true,
           },
+          adzuna: {
+            enabled: $('src-adzuna-enabled')?.checked ?? false,
+            appId: $('src-adzuna-appid')?.value.trim() || '',
+            appKey: $('src-adzuna-appkey')?.value.trim() || undefined,
+            where: $('src-adzuna-where')?.value.trim() || 'Salvador',
+          },
+          themuse: {
+            enabled: $('src-themuse-enabled')?.checked ?? false,
+            apiKey: $('src-themuse-apikey')?.value.trim() || undefined,
+            includeRemoteOnly: $('src-themuse-remote-only')?.checked ?? true,
+          },
           email: emailPayload,
         },
       }),
     });
     $('src-email-pass').value = '';
+    if ($('src-adzuna-appkey')) $('src-adzuna-appkey').value = '';
+    if ($('src-themuse-apikey')) $('src-themuse-apikey').value = '';
     showToast('Fontes e agendamento salvos!');
   } catch (err) {
     showToast(err.message);
@@ -1392,6 +1438,7 @@ $('btn-save-dispatch').addEventListener('click', async () => {
         dedupRetentionDays: Number($('disp-dedup-days').value),
         maxJobsPerCycle: Number($('disp-max-cycle').value),
         showMissingCompensation: $('disp-show-missing-bolsa').checked,
+        showJobId: $('disp-show-job-id') ? $('disp-show-job-id').checked : true,
         showMatchReason: $('disp-show-match-reason')
           ? $('disp-show-match-reason').checked
           : false,
@@ -1418,6 +1465,40 @@ $('btn-clear-seen').addEventListener('click', async () => {
     showToast('Cache de vagas vistas limpo!');
   } catch (err) {
     showToast(err.message);
+  }
+});
+
+$('btn-edit-job-cancel')?.addEventListener('click', () => {
+  $('edit-job-modal')?.classList.add('hidden');
+});
+
+$('btn-edit-job-save')?.addEventListener('click', async () => {
+  const id = $('edit-job-id')?.value;
+  const whatsappText = $('edit-job-text')?.value.trim() || '';
+  const matchReason = $('edit-job-reason')?.value.trim() || '';
+  if (!id || !whatsappText) {
+    showToast('O texto da vaga não pode ficar vazio.');
+    return;
+  }
+  const btn = $('btn-edit-job-save');
+  btn.disabled = true;
+  try {
+    const res = await api(`/api/history/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify({ whatsappText, matchReason, editMessages: true }),
+    });
+    $('edit-job-modal')?.classList.add('hidden');
+    const okEdit = (res.messageEdits || []).filter((d) => d.ok).length;
+    const totEdit = (res.messageEdits || []).length;
+    showToast(
+      totEdit > 0
+        ? `Mensagem editada! (${okEdit}/${totEdit} grupos atualizados)`
+        : 'Vaga atualizada no histórico!',
+    );
+  } catch (err) {
+    showToast(err.message);
+  } finally {
+    btn.disabled = false;
   }
 });
 

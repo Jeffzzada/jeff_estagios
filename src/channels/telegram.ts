@@ -130,7 +130,8 @@ export class TelegramService implements TelegramJobSender {
           { command: 'mandar', description: 'Envia só no WhatsApp os cursos pedidos' },
           { command: 'enviar', description: 'Envia vagas filtradas de curso/plataforma' },
           { command: 'resumo', description: 'Resumo diário ou semanal de vagas' },
-          { command: 'apagar', description: 'Remove última vaga enviada dos grupos/histórico' },
+          { command: 'editar', description: 'Edita vaga enviada pelo ID (#V001) ou ultima' },
+          { command: 'apagar', description: 'Remove vaga enviada pelo ID (#V001) ou termo' },
           { command: 'editarcursos', description: 'Botões para ligar/desligar cursos' },
           { command: 'editarcidades', description: 'Botões para RMS e Remoto' },
           { command: 'cursos', description: 'Lista cursos e cidades ativos' },
@@ -258,6 +259,20 @@ export class TelegramService implements TelegramJobSender {
       }
       throw err;
     }
+  }
+
+  async editMessage(chatId: string, messageId: string, newHtml: string): Promise<void> {
+    if (!this.bot) {
+      throw new Error('Bot do Telegram não está conectado.');
+    }
+    const id = Number(messageId);
+    if (!Number.isFinite(id) || id <= 0) {
+      throw new Error('ID de mensagem inválido.');
+    }
+    await this.bot.api.editMessageText(chatId, id, newHtml, {
+      parse_mode: 'HTML',
+      link_preview_options: { is_disabled: true },
+    });
   }
 
   async deleteMessage(chatId: string, messageId: string): Promise<void> {
@@ -536,6 +551,52 @@ export class TelegramService implements TelegramJobSender {
       await this.handleTelegramBatchCommand(ctx, 'enviar', arg, false);
     });
 
+    bot.command(['editar', 'edit'], async (ctx) => {
+      if (!(await this.ensureAdmin(ctx))) return;
+      if (!this.dispatcher) {
+        await ctx.reply('❌ Dispatcher indisponível.');
+        return;
+      }
+      const rest = (ctx.message?.text ?? '')
+        .replace(/^\/(?:editar|edit)(?:@\S+)?\s*/i, '')
+        .trim();
+      const firstMatch = rest.match(/^(\S+)\s+([\s\S]+)$/);
+      if (!firstMatch) {
+        await ctx.reply(
+          '✏️ <b>Como editar uma vaga enviada:</b>\n' +
+            '• <code>/editar #V001 &lt;novo texto&gt;</code>\n' +
+            '• <code>/editar ultima &lt;novo texto&gt;</code>',
+          { parse_mode: 'HTML' },
+        );
+        return;
+      }
+      const [, idQuery, newText] = firstMatch;
+      try {
+        const result = await this.dispatcher.editSentJob(idQuery, newText, { editMessages: true });
+        if (!result) {
+          await ctx.reply(
+            `⚠️ Nenhuma vaga encontrada no histórico para "${escapeTelegramHtml(idQuery)}".`,
+            { parse_mode: 'HTML' },
+          );
+          return;
+        }
+        this.onStateChange?.();
+        const okEdit = result.messageEdits.filter((d) => d.ok).length;
+        const totEdit = result.messageEdits.length;
+        const tag = result.updated.shortId ? `#${result.updated.shortId}` : result.updated.id.slice(0, 8);
+        const editNote =
+          totEdit > 0
+            ? `✏️ Mensagens editadas nos grupos: <b>${okEdit}/${totEdit}</b>`
+            : 'ℹ️ Sem ID de mensagem salvo para editar no grupo, mas atualizada no histórico.';
+        await ctx.reply(
+          `✅ <b>Vaga ${escapeTelegramHtml(tag)} editada!</b>\n\n🎓 ${escapeTelegramHtml(result.updated.title)}\n${editNote}`,
+          { parse_mode: 'HTML' },
+        );
+      } catch (error) {
+        await ctx.reply(`❌ ${escapeTelegramHtml((error as Error).message)}`, { parse_mode: 'HTML' });
+      }
+    });
+
     bot.command(['apagar', 'remover', 'deletar'], async (ctx) => {
       if (!(await this.ensureAdmin(ctx))) return;
       if (!this.dispatcher) {
@@ -565,8 +626,9 @@ export class TelegramService implements TelegramJobSender {
         totDel > 0
           ? `🗑️ Mensagens apagadas nos grupos: <b>${okDel}/${totDel}</b>`
           : 'ℹ️ Sem ID de mensagem salvo para apagar no grupo (vaga antiga), mas removida do histórico e dos resumos.';
+      const removedTag = result.removed.shortId ? ` (#${result.removed.shortId})` : '';
       await ctx.reply(
-        `✅ <b>Vaga removida!</b>\n\n🎓 ${escapeTelegramHtml(result.removed.title)}\n${delNote}`,
+        `✅ <b>Vaga removida${escapeTelegramHtml(removedTag)}!</b>\n\n🎓 ${escapeTelegramHtml(result.removed.title)}\n${delNote}`,
         { parse_mode: 'HTML' },
       );
     });

@@ -6,6 +6,8 @@ export type JobSourceId =
   | 'superestagios'
   | 'iel'
   | 'empregare'
+  | 'adzuna'
+  | 'themuse'
   | 'email'
   | 'monitor'
   | 'manual';
@@ -58,6 +60,22 @@ export interface EmpregareSourceSettings {
   fetchDetails: boolean;
 }
 
+export interface AdzunaSourceSettings {
+  enabled: boolean;
+  appId: string;
+  appKey: string;
+  country: string;
+  where: string;
+  maxPages: number;
+}
+
+export interface TheMuseSourceSettings {
+  enabled: boolean;
+  apiKey: string;
+  maxPages: number;
+  includeRemoteOnly: boolean;
+}
+
 export interface EmailAlertsSettings {
   enabled: boolean;
   host: string;
@@ -77,6 +95,8 @@ export interface JobSourcesSettings {
   superestagios: SuperEstagiosSourceSettings;
   iel: IelSourceSettings;
   empregare?: EmpregareSourceSettings;
+  adzuna?: AdzunaSourceSettings;
+  themuse?: TheMuseSourceSettings;
   email: EmailAlertsSettings;
 }
 
@@ -137,6 +157,7 @@ export interface DispatchSettings {
   maxJobsPerCycle: number;
   showMissingCompensation?: boolean;
   showMatchReason?: boolean;
+  showJobId?: boolean;
   sendingPaused?: boolean;
   manualKeywords?: string[];
   ocr?: ImageOcrSettings;
@@ -259,6 +280,7 @@ export interface MatchedJob extends ScrapedJob {
 
 export interface JobHistoryItem {
   id: string;
+  shortId?: string;
   jobKey: string;
   createdAt: string;
   source: JobSourceId;
@@ -304,6 +326,7 @@ export interface DatabaseSchema {
   config: AppConfig;
   history: JobHistoryItem[];
   seenJobs: Record<string, string>;
+  nextJobSeq?: number;
   lastScan?: ScanSummary;
   digestState?: DigestState;
 }

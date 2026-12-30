@@ -167,6 +167,8 @@ test('JobScannerService handles dryRun, baselineOnly, dispatch cap, deduplicatio
       superestagios: async () => [],
       iel: async () => [],
       empregare: async () => [],
+      adzuna: async () => [],
+      themuse: async () => [],
       email: async () => [],
     });
 
@@ -267,6 +269,8 @@ test('WebDashboardServer API serves state, updates RMS/courses config, and runs 
       superestagios: async () => [],
       iel: async () => [],
       empregare: async () => [],
+      adzuna: async () => [],
+      themuse: async () => [],
       email: async () => [],
     });
 
@@ -480,6 +484,8 @@ test('runFilteredBatchSend and /api/search/dispatch-batch send only jobs for sel
       superestagios: async () => [],
       iel: async () => [],
       empregare: async () => [],
+      adzuna: async () => [],
+      themuse: async () => [],
       email: async () => [],
     });
 
@@ -810,6 +816,8 @@ test('!mandar sends only requested courses to WhatsApp and !parar stops/aborts s
       superestagios: async () => [],
       iel: async () => [],
       empregare: async () => [],
+      adzuna: async () => [],
+      themuse: async () => [],
       email: async () => [],
     });
 
@@ -1176,11 +1184,16 @@ test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages fr
 
     const deletedWa: Array<{ jid: string; id: string; fromMe?: boolean }> = [];
     const deletedTg: Array<{ chatId: string; id: string }> = [];
+    const editedWa: Array<{ jid: string; id: string; text: string; fromMe?: boolean }> = [];
+    const editedTg: Array<{ chatId: string; id: string; html: string }> = [];
 
     const dispatcher = new JobDispatcher(
       store,
       {
         sendJob: async () => ({ messageId: '77', remoteJid: '-100111' }),
+        editMessage: async (chatId, id, html) => {
+          editedTg.push({ chatId, id, html });
+        },
         deleteMessage: async (chatId, id) => {
           deletedTg.push({ chatId, id });
         },
@@ -1188,6 +1201,9 @@ test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages fr
       {
         isConnected: () => true,
         sendJob: async () => ({ messageId: 'WA-MSG-1', remoteJid: '120363999@g.us', fromMe: true }),
+        editMessage: async (jid, id, text, fromMe) => {
+          editedWa.push({ jid, id, text, fromMe });
+        },
         deleteMessage: async (jid, id, fromMe) => {
           deletedWa.push({ jid, id, fromMe });
         },
@@ -1215,6 +1231,9 @@ test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages fr
     });
 
     assert.equal(store.getHistory(10).length, 1);
+    assert.equal(dispatched.shortId, 'V001');
+    assert.match(dispatched.whatsappText, /#V001/);
+    assert.match(dispatched.telegramHtml, /#V001/);
     assert.equal(dispatched.matchReason, 'Teste');
     assert.equal(dispatched.deliveries[0].messageId, '77');
     assert.equal(dispatched.deliveries[1].messageId, 'WA-MSG-1');
@@ -1259,6 +1278,22 @@ test('JobDispatcher.removeSentJob and DELETE /api/history/:id delete messages fr
     );
     assert.equal(patchReasonRes.status, 200);
     assert.equal(store.getHistory(10)[0]?.matchReason, 'Enviada para validar correlação de Marketing');
+
+    // Edit sent message by shortId (#V001) across WhatsApp + Telegram + store
+    const editRes = await invokeExpress(
+      app,
+      'PATCH',
+      `/api/history/${encodeURIComponent('#V001')}`,
+      { whatsappText: '🎓 *Vaga Editada* — Bolsa atualizada: R$ 1.500,00', editMessages: true },
+    );
+    assert.equal(editRes.status, 200);
+    assert.equal(editedWa.length, 1);
+    assert.equal(editedWa[0].id, 'WA-MSG-1');
+    assert.match(editedWa[0].text, /R\$ 1\.500,00/);
+    assert.equal(editedTg.length, 1);
+    assert.equal(editedTg[0].id, '77');
+    assert.match(editedTg[0].html, /<b>Vaga Editada<\/b>/);
+    assert.match(store.getHistory(10)[0]?.whatsappText ?? '', /R\$ 1\.500,00/);
 
     const delRes = await invokeExpress(
       app,

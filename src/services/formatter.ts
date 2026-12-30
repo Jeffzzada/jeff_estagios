@@ -2,6 +2,7 @@ import type { MatchedJob, ScrapedJob, WorkModality } from '../config/types.js';
 import { truncateText } from './text-utils.js';
 
 export interface JobTemplateVariables {
+  id?: string;
   titulo: string;
   cursos?: string;
   empresa?: string;
@@ -22,6 +23,7 @@ export interface FormattedJobMessage {
 }
 
 const TOKEN_VALUES_ORDER: Array<keyof JobTemplateVariables> = [
+  'id',
   'titulo',
   'cursos',
   'empresa',
@@ -91,7 +93,7 @@ function renderWhatsAppMarkdown(resolvedTemplate: string, vars: JobTemplateVaria
   return cleanupBlankLines(output);
 }
 
-function applyTelegramMarkdown(text: string): string {
+export function applyTelegramMarkdown(text: string): string {
   let html = escapeTelegramHtml(text);
   html = html.replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
   html = html.replace(/~([^~\n]+)~/g, '<s>$1</s>');
@@ -197,6 +199,61 @@ function appendWatermark(
     : `${formatted.telegramHtml}\n\n${applyTelegramMarkdown(watermark)}`;
 
   return { whatsappText, telegramHtml };
+}
+
+export function injectJobShortId(
+  whatsappText: string,
+  telegramHtml: string,
+  shortId: string,
+  watermark?: string,
+): { whatsappText: string; telegramHtml: string } {
+  const tag = shortId.startsWith('#') ? shortId : `#${shortId}`;
+
+  // Replace {{id}} token directly if present
+  if (whatsappText.includes('{{id}}') || telegramHtml.includes('{{id}}')) {
+    return {
+      whatsappText: whatsappText.split('{{id}}').join(tag),
+      telegramHtml: telegramHtml.split('{{id}}').join(escapeTelegramHtml(tag)),
+    };
+  }
+
+  // Already contains this ID tag
+  if (whatsappText.includes(tag) && telegramHtml.includes(escapeTelegramHtml(tag))) {
+    return { whatsappText, telegramHtml };
+  }
+
+  const lineWa = `🆔 *ID:* ${tag}`;
+  const lineTg = `🆔 <b>ID:</b> ${escapeTelegramHtml(tag)}`;
+  const wmTrimmed = watermark?.trim();
+
+  const insertBeforeFooter = (full: string, line: string, footerRaw?: string): string => {
+    if (footerRaw) {
+      const urlMatch = footerRaw.match(/https?:\/\/\S+/i);
+      const needle = urlMatch ? urlMatch[0] : footerRaw;
+      const idx = full.indexOf(needle);
+      if (idx > 0) {
+        const lineStart = full.lastIndexOf('\n', idx);
+        const splitAt = lineStart >= 0 ? lineStart : idx;
+        const head = full.slice(0, splitAt).trimEnd();
+        const tail = full.slice(splitAt).trimStart();
+        return `${head}\n${line}\n\n${tail}`;
+      }
+    }
+    return `${full}\n\n${line}`;
+  };
+
+  return {
+    whatsappText: whatsappText.includes(tag)
+      ? whatsappText
+      : insertBeforeFooter(whatsappText, lineWa, wmTrimmed),
+    telegramHtml: telegramHtml.includes(escapeTelegramHtml(tag))
+      ? telegramHtml
+      : insertBeforeFooter(
+          telegramHtml,
+          lineTg,
+          wmTrimmed ? escapeTelegramHtml(wmTrimmed) : undefined,
+        ),
+  };
 }
 
 export function formatJobMessage(

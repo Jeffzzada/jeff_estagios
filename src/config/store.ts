@@ -75,6 +75,20 @@ export function buildDefaultConfig(env: NodeJS.ProcessEnv = process.env): AppCon
         superestagios: { enabled: true, higherEducationOnly: true, fetchDetails: true },
         iel: { enabled: true, maxPagesPerCity: 2, higherEducationOnly: true },
         empregare: { enabled: true, maxPages: 3, fetchDetails: true },
+        adzuna: {
+          enabled: Boolean(env.ADZUNA_APP_ID && env.ADZUNA_APP_KEY),
+          appId: (env.ADZUNA_APP_ID ?? '').trim(),
+          appKey: (env.ADZUNA_APP_KEY ?? '').trim(),
+          country: (env.ADZUNA_COUNTRY ?? 'br').trim().toLowerCase() || 'br',
+          where: (env.ADZUNA_WHERE ?? 'Salvador').trim() || 'Salvador',
+          maxPages: 2,
+        },
+        themuse: {
+          enabled: Boolean(env.THE_MUSE_API_KEY),
+          apiKey: (env.THE_MUSE_API_KEY ?? '').trim(),
+          maxPages: 2,
+          includeRemoteOnly: true,
+        },
         email: {
           enabled: Boolean(env.IMAP_HOST && env.IMAP_USER && env.IMAP_PASSWORD),
           host: (env.IMAP_HOST ?? '').trim(),
@@ -94,6 +108,7 @@ export function buildDefaultConfig(env: NodeJS.ProcessEnv = process.env): AppCon
       maxJobsPerCycle: 15,
       showMissingCompensation: true,
       showMatchReason: false,
+      showJobId: true,
       sendingPaused: false,
       manualKeywords: [
         'estágio',
@@ -187,6 +202,26 @@ function mergeConfig(base: AppConfig, incoming?: Partial<AppConfig>): AppConfig 
           ...(base.search.sources.empregare ?? { enabled: true, maxPages: 3, fetchDetails: true }),
           ...incoming.search?.sources?.empregare,
         },
+        adzuna: {
+          ...(base.search.sources.adzuna ?? {
+            enabled: false,
+            appId: '',
+            appKey: '',
+            country: 'br',
+            where: 'Salvador',
+            maxPages: 2,
+          }),
+          ...incoming.search?.sources?.adzuna,
+        },
+        themuse: {
+          ...(base.search.sources.themuse ?? {
+            enabled: false,
+            apiKey: '',
+            maxPages: 2,
+            includeRemoteOnly: true,
+          }),
+          ...incoming.search?.sources?.themuse,
+        },
         email: { ...base.search.sources.email, ...incoming.search?.sources?.email },
       },
     },
@@ -195,6 +230,7 @@ function mergeConfig(base: AppConfig, incoming?: Partial<AppConfig>): AppConfig 
       ...incoming.dispatch,
       showMatchReason:
         incoming.dispatch?.showMatchReason ?? base.dispatch.showMatchReason ?? false,
+      showJobId: incoming.dispatch?.showJobId ?? base.dispatch.showJobId ?? true,
       sendingPaused: incoming.dispatch?.sendingPaused ?? base.dispatch.sendingPaused ?? false,
       watermark:
         incoming.dispatch?.watermark !== undefined
@@ -261,6 +297,10 @@ export class ConfigStore {
             : {},
         lastScan: parsed.lastScan,
         digestState: parsed.digestState,
+        nextJobSeq:
+          typeof parsed.nextJobSeq === 'number' && Number.isFinite(parsed.nextJobSeq) && parsed.nextJobSeq >= 1
+            ? Math.floor(parsed.nextJobSeq)
+            : undefined,
       };
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code;
@@ -504,7 +544,29 @@ export class ConfigStore {
     return structuredClone(this.data.config.monitor.whatsappSources);
   }
 
+  allocateShortId(): string {
+    const current = this.data.nextJobSeq;
+    let seq =
+      typeof current === 'number' && Number.isFinite(current) && current >= 1
+        ? Math.floor(current)
+        : 1;
+    // Never collide with any shortId already stored in history
+    const used = new Set(
+      this.data.history
+        .map((h) => h.shortId?.replace(/^#/, '').toUpperCase())
+        .filter((v): v is string => Boolean(v)),
+    );
+    while (used.has(`V${String(seq).padStart(3, '0')}`)) {
+      seq += 1;
+    }
+    this.data.nextJobSeq = seq + 1;
+    return `V${String(seq).padStart(3, '0')}`;
+  }
+
   async addHistoryItem(item: JobHistoryItem): Promise<void> {
+    if (!item.shortId) {
+      item.shortId = this.allocateShortId();
+    }
     this.data.history.unshift(item);
     if (this.data.history.length > 1000) {
       this.data.history = this.data.history.slice(0, 1000);
@@ -514,6 +576,25 @@ export class ConfigStore {
       this.pruneSeenJobs();
     }
     await this.persist();
+  }
+
+  async updateHistoryItemContent(
+    id: string,
+    patch: {
+      whatsappText?: string;
+      telegramHtml?: string;
+      title?: string;
+      matchReason?: string;
+    },
+  ): Promise<JobHistoryItem | null> {
+    const item = this.data.history.find((h) => h.id === id);
+    if (!item) return null;
+    if (patch.whatsappText !== undefined) item.whatsappText = patch.whatsappText;
+    if (patch.telegramHtml !== undefined) item.telegramHtml = patch.telegramHtml;
+    if (patch.title !== undefined && patch.title.trim()) item.title = patch.title.trim();
+    if (patch.matchReason !== undefined) item.matchReason = patch.matchReason.trim() || undefined;
+    await this.persist();
+    return structuredClone(item);
   }
 
   async removeHistoryItem(

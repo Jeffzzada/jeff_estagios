@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { mapAdzunaJob } from '../src/sources/adzuna.js';
 import { mapCieeJob } from '../src/sources/ciee.js';
 import { extractJobsFromEmailText } from '../src/sources/email-alerts.js';
 import {
@@ -23,6 +24,7 @@ import {
   parseSuperEstagiosCards,
   parseSuperEstagiosDetail,
 } from '../src/sources/superestagios.js';
+import { mapTheMuseJob } from '../src/sources/themuse.js';
 
 test('parseGupyNextData extracts jobs and pagination from SSR HTML', () => {
   const payload = {
@@ -583,4 +585,76 @@ test('extractJobsFromEmailText decodes Outlook-forwarded base64 MIME LinkedIn al
   assert.equal(jobs[0].title, 'Estágio em IA (Automações e Agentes)');
   assert.equal(jobs[0].company, 'Líber');
   assert.equal(jobs[0].url, 'https://www.linkedin.com/jobs/view/4504937983');
+});
+
+test('mapAdzunaJob and mapTheMuseJob map API payloads cleanly and filter stale/foreign items', () => {
+  const now = Date.parse('2026-12-29T12:00:00Z');
+
+  const adz = mapAdzunaJob(
+    {
+      id: '998877',
+      title: '<strong>Estágio em Engenharia Mecânica</strong>',
+      description: 'Apoio à manutenção industrial. Vale-Transporte.',
+      redirect_url: 'https://www.adzuna.com.br/land/ad/998877',
+      created: '2026-12-20T10:00:00Z',
+      salary_min: 1200,
+      salary_max: 1500,
+      company: { display_name: 'Indústria Bahia' },
+      location: { display_name: 'Salvador, Bahia', area: ['Brasil', 'Bahia', 'Salvador'] },
+    },
+    'br',
+    now,
+  );
+  assert.ok(adz);
+  assert.equal(adz.source, 'adzuna');
+  assert.equal(adz.title, 'Estágio em Engenharia Mecânica');
+  assert.equal(adz.company, 'Indústria Bahia');
+  assert.equal(adz.city, 'Salvador');
+  assert.equal(adz.state, 'Bahia');
+  assert.match(adz.stipend ?? '', /1\.200,00 a .*1\.500,00/);
+  assert.match(adz.benefits ?? '', /Vale-Transporte/);
+
+  assert.equal(
+    mapAdzunaJob(
+      {
+        id: '111',
+        title: 'Estágio antigo',
+        redirect_url: 'https://www.adzuna.com.br/land/ad/111',
+        created: '2024-01-01T00:00:00Z',
+      },
+      'br',
+      now,
+    ),
+    null,
+  );
+
+  const museRemote = mapTheMuseJob(
+    {
+      id: 4242,
+      name: 'Software Engineering Intern',
+      contents: '<p>Remote internship building APIs.</p>',
+      publication_date: '2026-12-22T09:00:00Z',
+      company: { name: 'Global Tech' },
+      locations: [{ name: 'Flexible / Remote' }],
+      refs: { landing_page: 'https://www.themuse.com/jobs/globaltech/software-intern' },
+    },
+    { includeRemoteOnly: true, nowMs: now },
+  );
+  assert.ok(museRemote);
+  assert.equal(museRemote.source, 'themuse');
+  assert.equal(museRemote.modality, 'remoto');
+  assert.equal(museRemote.locationLabel, 'Remoto');
+
+  const museUsOnsite = mapTheMuseJob(
+    {
+      id: 4243,
+      name: 'Marketing Intern',
+      publication_date: '2026-12-22T09:00:00Z',
+      company: { name: 'US Corp' },
+      locations: [{ name: 'New York, NY' }],
+      refs: { landing_page: 'https://www.themuse.com/jobs/uscorp/mkt-intern' },
+    },
+    { includeRemoteOnly: true, nowMs: now },
+  );
+  assert.equal(museUsOnsite, null);
 });

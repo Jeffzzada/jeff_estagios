@@ -442,6 +442,16 @@ export class WhatsAppService implements WhatsAppJobSender {
     };
   }
 
+  async editMessage(jid: string, messageId: string, newText: string, fromMe = true): Promise<void> {
+    if (!this.sock || this.status !== 'connected') {
+      throw new Error('WhatsApp não está conectado.');
+    }
+    await this.sock.sendMessage(jid, {
+      text: newText,
+      edit: { remoteJid: jid, id: messageId, fromMe },
+    });
+  }
+
   async deleteMessage(jid: string, messageId: string, fromMe = true): Promise<void> {
     if (!this.sock || this.status !== 'connected') {
       throw new Error('WhatsApp não está conectado.');
@@ -892,6 +902,51 @@ export class WhatsAppService implements WhatsAppJobSender {
       return;
     }
 
+    if (cmd === 'editar' || cmd === 'edit') {
+      if (!this.dispatcher) {
+        await this.sendCommandReply(remoteJid, '❌ Dispatcher ainda não inicializado.');
+        return;
+      }
+      const rest = rawText.replace(/^[!/](?:editar|edit)\s*/i, '').trim();
+      const firstMatch = rest.match(/^(\S+)\s+([\s\S]+)$/);
+      if (!firstMatch) {
+        await this.sendCommandReply(
+          remoteJid,
+          '✏️ *Como editar uma vaga enviada:*\n' +
+            '• `!editar #V001 <novo texto completo>`\n' +
+            '• `!editar ultima <novo texto completo>`\n\n' +
+            'Você também pode editar com o texto já preenchido na aba *Histórico* do Painel Web.',
+        );
+        return;
+      }
+      const [, idQuery, newText] = firstMatch;
+      try {
+        const result = await this.dispatcher.editSentJob(idQuery, newText, { editMessages: true });
+        if (!result) {
+          await this.sendCommandReply(
+            remoteJid,
+            `⚠️ Não encontrei nenhuma vaga no histórico para "${idQuery}".`,
+          );
+          return;
+        }
+        this.onStateChange?.();
+        const okEdit = result.messageEdits.filter((d) => d.ok).length;
+        const totEdit = result.messageEdits.length;
+        const tag = result.updated.shortId ? `#${result.updated.shortId}` : result.updated.id.slice(0, 8);
+        const editNote =
+          totEdit > 0
+            ? `✏️ Mensagens editadas nos grupos: *${okEdit}/${totEdit}*`
+            : 'ℹ️ Sem ID de mensagem salvo para editar nos grupos, mas atualizada no histórico.';
+        await this.sendCommandReply(
+          remoteJid,
+          `✅ *Vaga ${tag} editada!*\n\n🎓 ${result.updated.title}\n${editNote}`,
+        );
+      } catch (error) {
+        await this.sendCommandReply(remoteJid, `❌ ${(error as Error).message}`);
+      }
+      return;
+    }
+
     if (cmd === 'apagar' || cmd === 'remover' || cmd === 'deletar') {
       if (!this.dispatcher) {
         await this.sendCommandReply(remoteJid, '❌ Dispatcher ainda não inicializado.');
@@ -918,9 +973,10 @@ export class WhatsAppService implements WhatsAppJobSender {
         totDel > 0
           ? `🗑️ Mensagens apagadas nos grupos: *${okDel}/${totDel}*`
           : `ℹ️ Sem ID de mensagem salvo para apagar no grupo (vaga antiga), mas foi removida do histórico e dos resumos.`;
+      const removedTag = result.removed.shortId ? ` (${`#${result.removed.shortId}`})` : '';
       await this.sendCommandReply(
         remoteJid,
-        `✅ *Vaga removida!*\n\n🎓 ${result.removed.title}\n🏢 ${result.removed.company || result.removed.sourceLabel}\n${delNote}`,
+        `✅ *Vaga removida${removedTag}!*\n\n🎓 ${result.removed.title}\n🏢 ${result.removed.company || result.removed.sourceLabel}\n${delNote}`,
       );
       return;
     }

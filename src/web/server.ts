@@ -275,6 +275,8 @@ export class WebDashboardServer {
 
   private sanitizeConfigForClient(rawConfig: AppConfig) {
     const email = rawConfig.search.sources.email;
+    const adzuna = rawConfig.search.sources.adzuna;
+    const themuse = rawConfig.search.sources.themuse;
     const ocr = rawConfig.dispatch.ocr;
     return {
       ...rawConfig,
@@ -282,6 +284,22 @@ export class WebDashboardServer {
         ...rawConfig.search,
         sources: {
           ...rawConfig.search.sources,
+          adzuna: {
+            enabled: Boolean(adzuna?.enabled),
+            appId: adzuna?.appId ?? '',
+            appKey: '',
+            hasAppKey: Boolean(adzuna?.appKey || process.env.ADZUNA_APP_KEY),
+            country: adzuna?.country || 'br',
+            where: adzuna?.where || 'Salvador',
+            maxPages: adzuna?.maxPages || 2,
+          },
+          themuse: {
+            enabled: Boolean(themuse?.enabled),
+            apiKey: '',
+            hasApiKey: Boolean(themuse?.apiKey || process.env.THE_MUSE_API_KEY),
+            maxPages: themuse?.maxPages || 2,
+            includeRemoteOnly: themuse?.includeRemoteOnly !== false,
+          },
           email: {
             ...email,
             password: '',
@@ -530,6 +548,40 @@ export class WebDashboardServer {
       res.json({ ok: true, seenJobsCount: 0 });
     });
 
+    this.app.patch('/api/history/:id', async (req: Request, res: Response) => {
+      try {
+        const id = String(req.params.id ?? '').trim();
+        if (!id) {
+          res.status(400).json({ ok: false, error: 'ID inválido.' });
+          return;
+        }
+        const body = (req.body ?? {}) as {
+          whatsappText?: string;
+          telegramHtml?: string;
+          matchReason?: string;
+          editMessages?: boolean;
+        };
+        const whatsappText = typeof body.whatsappText === 'string' ? body.whatsappText.trim() : '';
+        if (!whatsappText) {
+          res.status(400).json({ ok: false, error: 'O texto da mensagem não pode ficar vazio.' });
+          return;
+        }
+        const result = await this.deps.dispatcher.editSentJob(id, whatsappText, {
+          newTelegramHtml: typeof body.telegramHtml === 'string' ? body.telegramHtml : undefined,
+          matchReason: typeof body.matchReason === 'string' ? body.matchReason : undefined,
+          editMessages: body.editMessages !== false,
+        });
+        if (!result) {
+          res.status(404).json({ ok: false, error: 'Vaga não encontrada no histórico.' });
+          return;
+        }
+        this.notifyStateChanged();
+        res.json({ ok: true, ...result });
+      } catch (error) {
+        res.status(400).json({ ok: false, error: (error as Error).message });
+      }
+    });
+
     this.app.patch('/api/history/:id/reason', async (req: Request, res: Response) => {
       try {
         const id = String(req.params.id ?? '').trim();
@@ -702,6 +754,58 @@ export class WebDashboardServer {
                   Math.min(6, Number(body.sources?.empregare?.maxPages ?? current.sources.empregare?.maxPages) || 3),
                 ),
               },
+              adzuna: {
+                ...(current.sources.adzuna ?? {
+                  enabled: false,
+                  appId: '',
+                  appKey: '',
+                  country: 'br',
+                  where: 'Salvador',
+                  maxPages: 2,
+                }),
+                enabled: Boolean(body.sources?.adzuna?.enabled ?? current.sources.adzuna?.enabled ?? false),
+                appId:
+                  body.sources?.adzuna?.appId !== undefined
+                    ? String(body.sources.adzuna.appId).trim()
+                    : current.sources.adzuna?.appId ?? '',
+                appKey:
+                  typeof body.sources?.adzuna?.appKey === 'string' && body.sources.adzuna.appKey.trim()
+                    ? body.sources.adzuna.appKey.trim()
+                    : current.sources.adzuna?.appKey ?? '',
+                country:
+                  body.sources?.adzuna?.country !== undefined
+                    ? String(body.sources.adzuna.country).trim().toLowerCase() || 'br'
+                    : current.sources.adzuna?.country || 'br',
+                where:
+                  body.sources?.adzuna?.where !== undefined
+                    ? String(body.sources.adzuna.where).trim() || 'Salvador'
+                    : current.sources.adzuna?.where || 'Salvador',
+                maxPages: Math.max(
+                  1,
+                  Math.min(5, Number(body.sources?.adzuna?.maxPages ?? current.sources.adzuna?.maxPages) || 2),
+                ),
+              },
+              themuse: {
+                ...(current.sources.themuse ?? {
+                  enabled: false,
+                  apiKey: '',
+                  maxPages: 2,
+                  includeRemoteOnly: true,
+                }),
+                enabled: Boolean(body.sources?.themuse?.enabled ?? current.sources.themuse?.enabled ?? false),
+                apiKey:
+                  typeof body.sources?.themuse?.apiKey === 'string' && body.sources.themuse.apiKey.trim()
+                    ? body.sources.themuse.apiKey.trim()
+                    : current.sources.themuse?.apiKey ?? '',
+                includeRemoteOnly:
+                  body.sources?.themuse?.includeRemoteOnly !== undefined
+                    ? Boolean(body.sources.themuse.includeRemoteOnly)
+                    : current.sources.themuse?.includeRemoteOnly !== false,
+                maxPages: Math.max(
+                  1,
+                  Math.min(5, Number(body.sources?.themuse?.maxPages ?? current.sources.themuse?.maxPages) || 2),
+                ),
+              },
               email: {
                 ...current.sources.email,
                 enabled: nextEmailEnabled,
@@ -804,6 +908,10 @@ export class WebDashboardServer {
               body.showMatchReason !== undefined
                 ? Boolean(body.showMatchReason)
                 : current.showMatchReason,
+            showJobId:
+              body.showJobId !== undefined
+                ? Boolean(body.showJobId)
+                : current.showJobId ?? true,
             sendingPaused:
               body.sendingPaused !== undefined ? Boolean(body.sendingPaused) : current.sendingPaused,
             manualKeywords: Array.isArray(body.manualKeywords)

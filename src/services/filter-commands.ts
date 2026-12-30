@@ -563,6 +563,9 @@ const PLATFORM_TOKENS: Record<string, JobSourceId> = {
   iel: 'iel',
   ielbahia: 'iel',
   empregare: 'empregare',
+  adzuna: 'adzuna',
+  themuse: 'themuse',
+  muse: 'themuse',
   email: 'email',
 };
 
@@ -824,7 +827,8 @@ export function buildBotHelpText(channel: 'telegram' | 'whatsapp'): string {
       `/mandar &lt;cursos&gt; — Envia <b>somente no WhatsApp</b> só os cursos pedidos (ex: <code>/mandar ads, farmacia</code>, <code>/mandar ads empregare</code>, <code>/mandar forcar ads</code>)\n` +
       `/enviar &lt;curso/plataforma&gt; — Dispara vagas filtradas em todos os canais (aceita <code>whatsapp</code>, <code>empregare</code>, <code>ads, contabeis</code>, <code>forcar</code>)\n` +
       `/resumo — Gera prévia do resumo (<code>diario</code>, <code>semanal</code> ou <code>mensal</code>)\n` +
-      `/apagar [ultima|termo] — Remove vaga enviada dos grupos e do histórico\n\n` +
+      `/editar #V001 &lt;texto&gt; — Edita vaga já enviada nos grupos e no histórico\n` +
+      `/apagar [#V001|ultima|termo] — Remove vaga enviada dos grupos e do histórico\n\n` +
       `<b>🎓 Editar Cursos &amp; Cidades (RMS) à distância:</b>\n` +
       `/editarcursos — Botões interativos (✅/⬜) para ligar/desligar cursos\n` +
       `/editarcidades — Botões interativos para Salvador, RMS e Remoto/Híbrido\n` +
@@ -865,7 +869,8 @@ export function buildBotHelpText(channel: 'telegram' | 'whatsapp'): string {
     `• \`!buscar\` — Varredura imediata em Gupy, CIEE, Nube, Super Estágios, IEL Bahia, Empregare e LinkedIn\n` +
     `• \`!enviar <curso/plataforma>\` — Dispara em todos os canais ativos (ex.: \`!enviar empregare\`)\n` +
     `• \`!resumo\` — Resumo diário (ou \`!resumo semanal\` / \`!resumo mensal\`)\n` +
-    `• \`!apagar\` (ou \`!apagar <termo>\`) — Remove a última vaga enviada (ou a que bater no termo) dos grupos e do histórico\n\n` +
+    `• \`!editar #V001 <novo texto>\` — Edita vaga enviada nos grupos e no histórico\n` +
+    `• \`!apagar [#V001|ultima|termo]\` — Remove vaga enviada dos grupos e do histórico\n\n` +
     `*🎓 Editar Cursos & Cidades (RMS):*\n` +
     `• \`!cursos\` — Lista os cursos e cidades ativos\n` +
     `• \`!curso add <c1, c2>\` | \`!cursos del <c1, c2>\` | \`!curso padrao\`\n` +

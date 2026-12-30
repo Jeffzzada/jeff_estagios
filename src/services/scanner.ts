@@ -7,6 +7,7 @@ import type {
   SearchSettings,
   SourceScanStat,
 } from '../config/types.js';
+import { scanAdzuna } from '../sources/adzuna.js';
 import { scanCiee } from '../sources/ciee.js';
 import { scanEmailAlerts } from '../sources/email-alerts.js';
 import { scanEmpregare } from '../sources/empregare.js';
@@ -16,6 +17,7 @@ import { scanIel } from '../sources/iel.js';
 import { scanLinkedIn } from '../sources/linkedin.js';
 import { scanNube } from '../sources/nube.js';
 import { scanSuperEstagios } from '../sources/superestagios.js';
+import { scanTheMuse } from '../sources/themuse.js';
 import { SendingPausedError, type JobDispatcher } from './dispatcher.js';
 import { matchJob } from './matcher.js';
 import { emitRuntimeLog } from './runtime-monitor.js';
@@ -54,6 +56,8 @@ export interface SourceRunners {
   superestagios: (search: SearchSettings, isSeen: (id: string) => boolean) => Promise<ScrapedJob[]>;
   iel: (search: SearchSettings) => Promise<ScrapedJob[]>;
   empregare: (search: SearchSettings, isSeen: (id: string) => boolean) => Promise<ScrapedJob[]>;
+  adzuna: (search: SearchSettings) => Promise<ScrapedJob[]>;
+  themuse: (search: SearchSettings) => Promise<ScrapedJob[]>;
   email: (search: SearchSettings) => Promise<ScrapedJob[]>;
 }
 
@@ -65,6 +69,8 @@ const DEFAULT_RUNNERS: SourceRunners = {
   superestagios: scanSuperEstagios,
   iel: scanIel,
   empregare: scanEmpregare,
+  adzuna: scanAdzuna,
+  themuse: scanTheMuse,
   email: scanEmailAlerts,
 };
 
@@ -269,6 +275,18 @@ export class JobScannerService {
             this.store.isJobSeen(`empregare:${extId}`, config.dispatch.dedupRetentionDays),
           ),
         }),
+      },
+      {
+        id: 'adzuna',
+        label: 'Adzuna',
+        enabled: effectiveSearch.sources.adzuna?.enabled ?? false,
+        run: async () => ({ jobs: await this.runners.adzuna(effectiveSearch) }),
+      },
+      {
+        id: 'themuse',
+        label: 'The Muse',
+        enabled: effectiveSearch.sources.themuse?.enabled ?? false,
+        run: async () => ({ jobs: await this.runners.themuse(effectiveSearch) }),
       },
       {
         id: 'email',
