@@ -1,0 +1,36 @@
+# Jeff Estágios — Requisitos do Sistema e Dependências
+#
+# ATENÇÃO: Este é um projeto Node.js + TypeScript (não Python).
+# Este arquivo serve como inventário de requisitos; para instalar as
+# dependências npm do projeto, execute:
+#   pnpm install
+# (com base em package.json e pnpm-lock.yaml)
+
+# === Runtime e Gerenciador ===
+node>=20
+pnpm>=9
+
+# === Dependências de Produção (package.json) ===
+@hapi/boom==10.0.1
+@whiskeysockets/baileys==7.0.0-rc14
+cheerio==1.0.0
+dotenv==16.4.7
+express==4.21.2
+grammy==1.35.0
+imapflow==1.0.171
+pino==9.6.0
+qrcode==1.5.4
+teleproto==1.236.0
+
+# === Dependências de Desenvolvimento (package.json) ===
+@types/express==5.0.0
+@types/node==22.13.0
+@types/qrcode==1.5.5
+tsx==4.19.3
+typescript==5.7.3
+
+# === Ferramentas Opcionais do Sistema (Termux / Linux / Windows) ===
+# pm2          -> manter o processo ativo 24/7 (npm install -g pm2)
+# cloudflared  -> expor o Painel Web online via Cloudflare Tunnel (!painel)
+# tesseract    -> OCR local para leitura de imagens no !addvaga (alternativa ao Gemini Vision)
+# openssh      -> deploy remoto para o Termux via scripts/deploy.ps1
